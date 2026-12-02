@@ -34,11 +34,15 @@ window.HomeGraphics = (() => {
     });
     return svg;
   }
-  function hit(el, label, callback) {
+  function hit(el, label, callback, hints) {
+    el.append(s('title', {}, label));
+    if (hints) {
+      hints.bind(el, label, callback);
+      return;
+    }
     el.setAttribute('role', 'button');
     el.setAttribute('tabindex', '0');
     el.setAttribute('aria-label', label);
-    el.append(s('title', {}, label));
     el.onclick = callback;
     el.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -49,7 +53,7 @@ window.HomeGraphics = (() => {
   }
   function combo(
     rows,
-    { comparison = false, onRange = () => {}, onQuantity = () => {}, width = 390, height = 205 } = {},
+    { comparison = false, onRange = () => {}, onQuantity = () => {}, width = 390, height = 205, motionKey } = {},
   ) {
     if (!rows.length) return empty('当前范围没有可绘制的周期。');
     width = Math.max(width, rows.length * 42 + 70);
@@ -62,6 +66,7 @@ window.HomeGraphics = (() => {
       Y = H - T - B;
     const hasQuantity = rows.some((r) => Number.isFinite(r.defectiveUnits));
     const svg = frame(comparison ? '本期与上期异常条数' : '异常条数与不良件数，双纵轴', width, H);
+    const hints = window.ChartSurface?.feedback({ prompt: '移到柱条或节点查看数值，点击查看对应明细。' });
     const leftAxis = window.ChartData.countAxis(
         Math.max(...rows.map((r) => Math.max(r.recordCount, comparison ? r.previousCount : 0))),
       ),
@@ -103,7 +108,7 @@ window.HomeGraphics = (() => {
         rx: 2,
         fill: '#2689ff',
       });
-      hit(rect, `${r.start} 至 ${r.end}，异常${r.recordCount}条`, () => onRange(r));
+      hit(rect, `${r.start} 至 ${r.end}，异常${r.recordCount}条`, () => onRange(r), hints);
       svg.append(
         rect,
         s(
@@ -122,7 +127,7 @@ window.HomeGraphics = (() => {
           fill: '#ffb945',
           rx: 1,
         });
-        hit(prev, `同长上期对应周期${r.previousCount}条`, () => onRange(r, true));
+        hit(prev, `同长上期对应周期${r.previousCount}条`, () => onRange(r, true), hints);
         svg.append(prev);
       }
       const label = r.start === r.end ? r.start.slice(5) : r.key.slice(5);
@@ -139,7 +144,7 @@ window.HomeGraphics = (() => {
           stroke: '#fff',
           'stroke-width': 1.5,
         });
-        hit(circle, `${r.start} 至 ${r.end}，不良${r.defectiveUnits}件`, () => onQuantity(r));
+        hit(circle, `${r.start} 至 ${r.end}，不良${r.defectiveUnits}件`, () => onQuantity(r), hints);
         svg.append(
           circle,
           s(
@@ -174,7 +179,9 @@ window.HomeGraphics = (() => {
       label.append(dot, document.createTextNode(name));
       legend.append(label);
     }
-    wrap.append(legend, svg);
+    wrap.append(legend, ...(hints ? [hints.readout] : []), svg);
+    window.ChartSurface?.animateUpdate?.(svg, motionKey, [comparison, rows.map((row) =>
+      [row.start, row.end, row.recordCount, comparison ? row.previousCount : row.defectiveUnits])]);
     return wrap;
   }
   function donut(
@@ -240,13 +247,16 @@ window.HomeGraphics = (() => {
   }
   function ranking(
     items,
-    { onSelect = () => {}, limit = 7, unit = '条', unmapped = '未填写' } = {},
+    { onSelect = () => {}, limit = 7, unit = '条', unmapped = '未填写', motionKey } = {},
   ) {
     if (!items.length) return empty('当前范围没有可分析的数据。');
     const wrap = document.createElement('div');
     wrap.className = 'home-rank';
+    const hints = window.ChartSurface?.feedback({ prompt: '移到条形查看数值，点击查看对应明细。' });
+    if (hints) wrap.append(hints.readout);
     const max = Math.max(1, ...items.map((r) => r.count));
-    for (const r of items.slice(0, limit)) {
+    const visible = items.slice(0, limit);
+    for (const r of visible) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'home-rank-item';
@@ -261,10 +271,15 @@ window.HomeGraphics = (() => {
       const count = document.createElement('strong');
       count.textContent = fmt(r.count) + ' ' + unit;
       b.append(label, track, count);
-      b.setAttribute('aria-label', `${r.value || unmapped} ${r.count}${unit}`);
-      b.onclick = () => onSelect(r.value);
+      const description = `${r.value || unmapped} ${r.count}${unit}`;
+      if (hints) hints.bind(b, description, () => onSelect(r.value));
+      else {
+        b.setAttribute('aria-label', description);
+        b.onclick = () => onSelect(r.value);
+      }
       wrap.append(b);
     }
+    window.ChartSurface?.animateUpdate?.(wrap, motionKey, [visible, unit, unmapped, max]);
     return wrap;
   }
   return { combo, donut, ranking, empty, fmt, palette };

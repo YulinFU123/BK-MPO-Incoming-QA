@@ -29,10 +29,27 @@ function createAnalysisPanelsHost({
 }) {
   const cache = new Map();
   let queue = Promise.resolve();
-  function address(c) {
+  function address(c, linked = false) {
     return c.mode === 'file'
-      ? path.join(root(c), 'analysis-panels.settings.json')
+      ? path.join(root(c), linked ? 'analysis-panels.v2.settings.json' : 'analysis-panels.settings.json')
       : 'demo:' + c.sessionId;
+  }
+  async function exists(file) {
+    try {
+      await io.lstat(file);
+      return true;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    }
+  }
+  async function activeAddress(c) {
+    if (c.mode === 'file') {
+      const linked = address(c, true);
+      if (cache.has(linked) || await exists(linked) || await exists(linked + '.last-good'))
+        return linked;
+    }
+    return address(c);
   }
   async function readJson(file) {
     const stat = await io.lstat(file);
@@ -71,8 +88,8 @@ function createAnalysisPanelsHost({
       await io.unlink(temporary).catch(() => {});
     }
   }
-  async function load(c, config) {
-    const file = address(c),
+  async function load(c, config, { createDefaultFile = true } = {}) {
+    const file = await activeAddress(c),
       previous = cache.get(file);
     if (c.mode !== 'file') {
       const data = previous || {
@@ -93,7 +110,7 @@ function createAnalysisPanelsHost({
       cache.set(file, data);
       return clone(data);
     } catch (error) {
-      if (error.code === 'ENOENT' && !previous) {
+      if (error.code === 'ENOENT' && !previous && file === address(c)) {
         // A prior recovery snapshot means a missing main file is not a fresh reset.
         try {
           const backup = await readJson(file + '.last-good');
@@ -111,8 +128,9 @@ function createAnalysisPanelsHost({
           if (backupError.code !== 'ENOENT')
             throw Error('主配置和恢复快照无法读取；文件保留，请从已分享的方案恢复。');
         }
-        const state = P.defaults(config),
-          bytes = encode(state);
+        const state = P.defaults(config);
+        if (!createDefaultFile) return { state, writable: true, persisted: false, file, signature: '' };
+        const bytes = encode(state);
         await atomic(file, bytes, async () => {
           check(c);
           try {
@@ -133,7 +151,11 @@ function createAnalysisPanelsHost({
           warning: '配置文件尚未完整或无法读取，继续展示上次有效设置；未覆盖文件。',
         };
       try {
-        const backup = await readJson(file + '.last-good');
+        const backup = await readJson(file + '.last-good').catch((e) => {
+          // The first linked save keeps the entire legacy file as its rollback snapshot.
+          if (file !== address(c) && e.code === 'ENOENT') return readJson(address(c));
+          throw e;
+        });
         return {
           state: P.validate(backup.value),
           signature: '',
@@ -169,20 +191,26 @@ function createAnalysisPanelsHost({
       cache.set(address(c), data);
       return clone(data);
     }
-    const file = address(c);
-    const oldBytes = await io.readFile(file);
+    const oldFile = current.file;
+    const oldBytes = await io.readFile(oldFile);
     if (hash(oldBytes) !== signature) throw Error('配置在保存前发生变化，未覆盖。');
-    await atomic(file + '.last-good', oldBytes, async () => check(c));
+    const hasLinks = Object.values(next.sources).some((slot) => slot.schemes.some(
+      (scheme) => Object.values(scheme.periods).some((view) => view.filterSource),
+    ));
+    // Branch on first use so earlier versions can still open their original settings.
+    const file = hasLinks ? address(c, true) : oldFile;
+    if (file === oldFile) await atomic(file + '.last-good', oldBytes, async () => check(c));
     await atomic(file, bytes, async () => {
       check(c);
-      if (hash(await io.readFile(file)) !== signature)
+      if (hash(await io.readFile(oldFile)) !== signature ||
+          (file !== oldFile && (await exists(file) || await exists(file + '.last-good'))))
         throw Error('配置在保存期间被替换，未覆盖。');
     });
     const data = { state: next, signature: hash(bytes), persisted: true, writable: true, file };
     cache.set(file, data);
     return clone(data);
   }
-  async function operation(input, c) {
+  async function operation(input, c, options) {
     if (
       !input ||
       typeof input !== 'object' ||
@@ -195,7 +223,7 @@ function createAnalysisPanelsHost({
     check(c);
     const config = await readConfig();
     check(c);
-    if (input.action === 'panelsLoad') return load(c, config);
+    if (input.action === 'panelsLoad') return load(c, config, options);
     if (input.action === 'panelsSave') return save(c, config, input.panelState, input.signature);
     if (!['panelsExport', 'panelsImport'].includes(input.action))
       throw Error('分析方案操作不存在。');
@@ -209,7 +237,8 @@ function createAnalysisPanelsHost({
       const output = await saveFile('json', '分析方案');
       check(c);
       if (!output) return { cancelled: true };
-      if (path.extname(output).toLowerCase() !== '.json' || samePath(output, address(c)))
+      if (path.extname(output).toLowerCase() !== '.json' ||
+          (c.mode === 'file' && [address(c), address(c, true)].some((file) => samePath(output, file))))
         throw Error('分享方案请保存为另一个JSON文件，不能覆盖当前配置。');
       await atomic(output, limited(P.share(selected)), async () => check(c));
       return { file: output, shared: true };
@@ -232,10 +261,10 @@ function createAnalysisPanelsHost({
     return { ...(await save(c, config, state, current.signature)), imported: imported.name };
   }
   return Object.freeze({
-    request(input) {
+    request(input, options) {
       // Serialize file operations so two clicks cannot create competing writes.
       const c = context();
-      const task = queue.catch(() => {}).then(() => operation(input, c));
+      const task = queue.catch(() => {}).then(() => operation(input, c, options));
       queue = task.catch(() => {});
       return task;
     },

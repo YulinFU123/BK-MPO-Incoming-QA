@@ -56,6 +56,81 @@ class ImportBatchTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(self.path.read_bytes()).hexdigest(), before)
         return result
 
+    def test_identical_file_or_renamed_copy_is_reported_without_a_new_batch(self):
+        self.imported()
+        before = store.revision(self.db)
+        copy = self.folder / '新文件名-2026-11-01.csv'
+        copy.write_bytes(self.path.read_bytes())
+        result = store.import_files(self.db, self.source)
+        self.assertEqual(result['duplicateFiles'], 2)
+        self.assertEqual(result['importedRows'], 0)
+        self.assertEqual(result['revision'], before)
+        self.assertEqual(store.import_history(self.db, self.source)['total'], 1)
+        self.assertTrue(all(item['status'] == '跳过重复文件' for item in result['files']))
+        self.assertIn(self.path.name, result['files'][-1]['warning'])
+
+    def test_filename_only_distinguishes_when_it_supplies_business_date(self):
+        source = {**self.source, 'dateFromFilename': True}
+        original = self.folder / '原始2026-11-10.csv'
+        original.write_bytes(self.path.read_bytes())
+        store.import_files(self.db, source, [original.name])
+        # Simulate an existing batch saved by a legacy version that included
+        # the filename date even when cells supplied the business date.
+        old_fingerprint = store.digest([hashlib.sha256(original.read_bytes()).hexdigest(), '2026-11-10'])
+        with self.db:
+            self.db.execute('UPDATE files SET fingerprint=?', (old_fingerprint,))
+        renamed = self.folder / '补档2026-11-11.csv'
+        renamed.write_bytes(original.read_bytes())
+        result = store.import_files(self.db, source, [renamed.name])
+        self.assertEqual((result['duplicateFiles'], result['importedRows']), (1, 0))
+        self.assertEqual(sorted(r['date'] for r in store.load_rows(self.db, source)), ['2026-11-01', '2026-11-02'])
+
+        source = {**source, 'id': 'filename-date', 'mapping': {k: v for k, v in source['mapping'].items() if k != 'date'}}
+        result = store.import_files(self.db, source, [original.name, renamed.name])
+        self.assertEqual((result['duplicateFiles'], result['duplicateRows'], result['importedRows']), (0, 0, 4))
+        self.assertEqual(sorted({r['date'] for r in store.load_rows(self.db, source)}), ['2026-11-10', '2026-11-11'])
+
+    def test_different_files_report_overlaps_and_preserve_original_occurrences(self):
+        self.source.update(cutoff=7)
+        first = ['2026-11-10 07:00:00', '001', 1]
+        same_day = ['2026-11-11 06:59:59', '001', 1]
+        next_day = ['2026-11-11 07:00:00', '001', 1]
+        self.write([first, first, same_day])
+        self.imported()
+        self.path = self.folder / '新文件.csv'
+        self.write([same_day, next_day, first])
+        result = store.import_files(self.db, self.source, [self.path.name])
+        self.assertEqual((result['errors'], result['duplicateFiles'], result['duplicateRows']), (0, 0, 2))
+        self.assertEqual(result['files'][0]['duplicateRows'], 2)
+        self.assertIn('分析只计算一次', result['files'][0]['warning'])
+        dates = store.load_rows(self.db, self.source)
+        date_id = self.source['mapping']['date']
+        self.assertEqual(sorted(r['values'][date_id] for r in dates),
+                         sorted([first[0], first[0], same_day[0], next_day[0]]))
+        self.assertEqual(sorted(r['date'] for r in dates), ['2026-11-10'] * 3 + ['2026-11-11'])
+        history = store.import_history(self.db, self.source)['batches']
+        self.assertEqual([batch['visibleRows'] for batch in history], [3, 1])
+
+    def test_same_sn_with_distinct_time_is_not_a_duplicate(self):
+        self.source.update(cutoff=7)
+        self.write([['2026-11-10 07:00:00', '001', 3]])
+        self.imported()
+        self.path = self.folder / '凌晨补档.csv'
+        self.write([['2026-11-11 06:59:59', '001', 3]])
+        result = store.import_files(self.db, self.source, [self.path.name])
+        self.assertEqual(result['duplicateRows'], 0)
+        self.assertEqual(self.quantities(), [3, 3])
+
+    def test_explicit_business_key_reports_replacement_instead_of_exact_rows(self):
+        self.source['uniqueColumns'] = [self.source['mapping']['serial']]
+        self.imported()
+        self.path = self.folder / '业务记录修订.csv'
+        self.write([['2026-11-01', '001', 12]])
+        result = store.import_files(self.db, self.source, [self.path.name])
+        self.assertEqual((result['duplicateRows'], result['matchingKeyRows']), (0, 1))
+        self.assertIn('按最新批次取值', result['files'][0]['warning'])
+        self.assertEqual(self.quantities(), [2, 12])
+
     def test_revised_dates_are_exactly_restored_and_reapplied(self):
         first = self.imported()
         self.write([['2026-11-01', '001', 9]])

@@ -3,12 +3,17 @@ window.createAnalysisPanelsUI = ({
   call,
   getConfig,
   getSource,
+  getTemplateMap = () => undefined,
   getGrouping = () => null,
+  getBreakdown = () => null,
+  peakRatePeriods = () => [],
   getPeriod,
   refresh,
   invalidate,
   report,
-  openFilter,
+  filterCaption,
+  openCombinedFilters,
+  openChartRows,
   drawChart,
   el,
   btn,
@@ -33,6 +38,7 @@ window.createAnalysisPanelsUI = ({
     timer = null,
     warning = '',
     bindingError = '';
+  let layoutHandle;
   const fmt = (v) =>
     v == null ? '—' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const pct = (v) => (v == null ? '—' : (v * 100).toFixed(2) + '%');
@@ -106,6 +112,7 @@ window.createAnalysisPanelsUI = ({
         const r = await call('panelsSave', { panelState: structuredClone(state), signature });
         if (token !== lifecycle) return;
         signature = r.signature;
+        file = r.file;
         state.revision = r.state.revision;
         persisted = r.persisted;
         saved = own;
@@ -125,10 +132,18 @@ window.createAnalysisPanelsUI = ({
       });
     return writing;
   }
-  function query() {
-    const q = current();
+  function localQuery() {
     try {
-      const result = q ? P.bindQuery(q.query, source()) : M.currentView(getConfig(), getPeriod());
+      const view = current();
+      return view ? P.bindQuery(view.query, source()) : M.currentView(getConfig(), getPeriod());
+    } catch {
+      return M.viewDefaults(getPeriod());
+    }
+  }
+  function query() {
+    try {
+      const scheme = ensure();
+      const result = scheme ? P.periodQuery(scheme, getPeriod(), source()) : localQuery();
       bindingError = '';
       return result;
     } catch (e) {
@@ -136,6 +151,61 @@ window.createAnalysisPanelsUI = ({
       status();
       return M.viewDefaults(getPeriod());
     }
+  }
+  function reference() {
+    const scheme = ensure();
+    if (!scheme) return null;
+    const period = getPeriod();
+    const from = scheme.periods[period].filterSource || '';
+    const usedBy = P.periods.filter((key) => scheme.periods[key].filterSource === period);
+    const options = usedBy.length ? [] : P.periods.filter((key) =>
+      key !== period && !scheme.periods[key].filterSource);
+    return { from, usedBy, options, count: from ? scheme.periods[from].query.filters.length : 0 };
+  }
+  function inheritedFilters() {
+    const scheme = ensure();
+    return scheme ? P.inheritedFilters(scheme, getPeriod(), source()) : [];
+  }
+  function reportFilterChoices(includeActive = false) {
+    const active = ensure();
+    if (!active) return [];
+    const currentSource = source();
+    const slot = state.sources[currentSource.id];
+    const choices = [];
+    for (const scheme of slot.schemes) {
+      for (const period of P.periods) {
+        if (!includeActive && scheme.id === active.id && period === getPeriod()) continue;
+        try {
+          const { filters, ignorePendingDecisions } = P.periodQuery(scheme, period, currentSource);
+          if (filters.length) choices.push({
+            id: scheme.id + '/' + period, name: scheme.name, period, filters, ignorePendingDecisions,
+          });
+        } catch {
+          // A scheme referring to a removed column cannot be reused safely.
+        }
+      }
+    }
+    return choices;
+  }
+  function reportChartSelection(period) {
+    const scheme = ensure();
+    if (!scheme || !P.periods.includes(period)) return { name: '', titles: [] };
+    const titles = scheme.periods[period].panels
+      .filter(panel => panel.enabled && ['trend', 'chart'].includes(panel.kind))
+      .map(panel => panel.title || '分析板块');
+    return { name: scheme.name, titles };
+  }
+  function setReference(from) {
+    const scheme = ensure();
+    const period = getPeriod();
+    if (!scheme || (from && !reference().options.includes(from)))
+      throw Error('请选择一个独立配置筛选的周期。');
+    mutate(() => {
+      if (from) {
+        scheme.periods[period].filterSource = from;
+        P.periodQuery(scheme, period, source());
+      } else delete scheme.periods[period].filterSource;
+    });
   }
   function setQuery(q) {
     if (!current()) return false;
@@ -153,7 +223,155 @@ window.createAnalysisPanelsUI = ({
     d.showModal();
     return d;
   }
-  function edit(panelId) {
+  function focusPanel(id) {
+    const target = document.getElementById('labAnalysisPanel-' + id);
+    target?.scrollIntoView({ block: 'nearest' });
+    target?.focus({ preventScroll: true });
+  }
+  function quickAdd() {
+    const view = current();
+    if (!view) throw Error('请先选择数据源。');
+    const s = source(),
+      period = getPeriod(),
+      schemeId = ensure().id,
+      hasProduction = Boolean(getConfig().productionSource),
+      breakdown = getBreakdown(),
+      groupName = breakdown?.processField ? '责任工序' : window.BIFieldLabels.process({ grouping: getGrouping() }),
+      processDimension = breakdown?.processField || (s.mapping.process ? 'process' : ''),
+      reasonDimension = breakdown?.reasonField || (s.mapping.defect ? 'defect' : '');
+    const choices = [
+      {
+        action: '看不良变化',
+        title: '不良数量趋势',
+        detail: '用折线看哪个日期或周期不良数量多。',
+        kind: 'trend',
+      },
+      {
+        action: '看不良率变化',
+        title: '不良率趋势',
+        detail: '配对同期产量，用折线比较各周期的不良率。',
+        kind: 'trend',
+        metric: 'rate',
+        available: hasProduction,
+      },
+      {
+        action: '找不良最多的' + groupName,
+        title: groupName + '不良排行',
+        detail: '按不良数量从多到少排列。',
+        kind: 'chart',
+        dimension: processDimension,
+        available: Boolean(processDimension),
+      },
+      {
+        action: '看各类不良有多少',
+        title: '不良原因分布',
+        detail: '按已绑定的不良字段汇总数量。',
+        kind: 'chart',
+        dimension: reasonDimension,
+        available: Boolean(reasonDimension),
+      },
+      {
+        action: '看匹配产量',
+        title: '匹配产量',
+        detail: '显示与当前分析范围对应的实际产量。',
+        kind: 'metric',
+        statMetric: 'production',
+        available: hasProduction,
+      },
+    ];
+    const d = dialog('想看什么？');
+    const menu = el('div', undefined, 'lab-panel-form');
+    const error = el('p', undefined, 'lab-error');
+    error.setAttribute('role', 'status');
+    for (const choice of choices) {
+      const option = el('div');
+      const action = btn(choice.action, async () => {
+        if (!d.open || choice.available === false) return;
+        if (source()?.id !== s.id || getPeriod() !== period || ensure()?.id !== schemeId) {
+          error.textContent = '分析范围已变化，请关掉窗口后重新添加。';
+          return;
+        }
+        try {
+          const query = { ...M.viewDefaults(period), metric: choice.metric || 'quantity' };
+          if (choice.dimension) query.dimension = choice.dimension;
+          const panel = {
+            ...P.seedPanel(choice.kind, uuid(), query, s),
+            title: choice.title,
+            scope: choice.statMetric ? 'page' : 'filters',
+            statMetric: choice.statMetric || 'quantity',
+          };
+          const target = current();
+          const existing = target.panels.find((item) =>
+            item.enabled && item.title === panel.title && item.kind === panel.kind &&
+            item.scope === panel.scope && item.statMetric === panel.statMetric &&
+            JSON.stringify(item.query) === JSON.stringify(panel.query));
+          if (existing) {
+            d.close();
+            focusPanel(existing.id);
+            notice('这个分析内容已经添加。');
+            return;
+          }
+          if (target.panels.length >= 64) {
+            error.textContent = '当前方案已满。请先删除不再使用的板块。';
+            return;
+          }
+          if (!writable) throw Error(warning || '当前分析方案无法保存。');
+          mutate(() => target.panels.push(panel));
+          d.close();
+          await refresh(false);
+          focusPanel(panel.id);
+          notice('已添加「' + choice.title + '」。');
+        } catch (e) {
+          if (d.open) error.textContent = e.message;
+          else fail(e);
+        }
+      });
+      action.disabled = choice.available === false;
+      const detail = action.disabled
+        ? choice.statMetric === 'production' || choice.metric === 'rate'
+          ? '请先选择产量数据源。'
+          : '请先在数据源中绑定对应表头。'
+        : choice.detail;
+      option.append(action, el('p', detail, 'lab-muted'));
+      menu.append(option);
+    }
+    const footer = el('div', undefined, 'lab-toolbar');
+    footer.append(
+      btn('取消', () => d.close()),
+      btn('自定义板块', () => { d.close(); edit(); }),
+    );
+    d.append(el('p', '添加的内容会跟随当前日期和筛选。', 'lab-muted'), menu, error, footer);
+    menu.firstChild?.firstChild?.focus();
+  }
+  function filterPanel(panelId, base, s) {
+    const view = current(), p = view.panels.find((item) => item.id === panelId);
+    if (!p) throw Error('未找到这个板块，请刷新分析。');
+    const local = p.scope === 'page' ? [] : P.bindQuery(p.query, s).filters;
+    const pageCopy = M.query(base);
+    const effective = P.effective(p, pageCopy, s);
+    openCombinedFilters({
+      title: '筛选此图 · ' + (p.title || '分析板块'),
+      applyLabel: '应用到此图',
+      help: '同一条件可选多个值。不同条件同时满足，例如责任工序含「装管」、工序排除「返修」、判定原因含「内断」。',
+      query: { ...effective, filters: local },
+      linked: pageCopy.filters,
+      linkedLabel: '跟随页面的条件',
+      recoverableFilters: P.inactivePanelFilters(p, pageCopy, s),
+      onApply(filters) {
+        if (source()?.id !== s.id || current() !== view || !view.panels.includes(p))
+          throw Error('图表或周期已变化，请关闭后重新筛选。');
+        if (p.scope === 'page' && !filters.length) return;
+        mutate(() => {
+          const own = p.scope === 'page' ? pageCopy : P.bindQuery(p.query, s);
+          p.query = P.portableQuery({ ...own, filters }, s);
+          if (p.scope === 'page') p.scope = 'filters';
+          P.effective(p, pageCopy, s);
+        });
+      },
+      afterApply: () => refresh(false),
+    });
+  }
+  function edit(panelId, pageQuery = query()) {
     const c = current();
     if (!c) throw Error('请先选择数据源。');
     const s = source(),
@@ -163,7 +381,7 @@ window.createAnalysisPanelsUI = ({
     const draft = structuredClone(
       old || { ...P.seedPanel('chart', uuid(), query(), s), title: '新分析板块', scope: 'filters' },
     );
-    let q = P.bindQuery(draft.query, s);
+    const q = old?.scope === 'page' ? { ...pageQuery, filters: [] } : P.bindQuery(draft.query, s);
     if (!old) q.filters = [];
     const d = dialog(old ? '编辑板块' : '新增分析板块'),
       error = el('p', undefined, 'lab-error');
@@ -184,9 +402,23 @@ window.createAnalysisPanelsUI = ({
       scopeInfo.textContent = {
         page: '全部跟随页面设置。',
         filters: '跟随页面日期与筛选，并叠加本板块条件；图种、维度独立。',
-        independent: '使用本板块的日期和条件，页面筛选不会改动它。',
+        independent: '使用本板块的日期，同时满足页面筛选和本板块条件。',
       }[draft.scope];
     };
+    const scope = select(
+      '数据范围',
+      [
+        ['filters', '跟随页面筛选，独立分析维度'],
+        ['page', '全部跟随页面'],
+        ['independent', '独立日期，叠加筛选'],
+      ],
+      draft.scope,
+      (v) => {
+        draft.scope = v;
+        if (v === 'page') { q.filters = []; showFilters(); }
+        explain();
+      },
+    );
     form.append(
       field('板块标题', draft.title, (v) => (draft.title = v)),
       select(
@@ -200,19 +432,7 @@ window.createAnalysisPanelsUI = ({
         draft.kind,
         (v) => (draft.kind = v),
       ),
-      select(
-        '数据范围',
-        [
-          ['filters', '跟随页面筛选，独立分析维度'],
-          ['page', '全部跟随页面'],
-          ['independent', '独立日期与筛选'],
-        ],
-        draft.scope,
-        (v) => {
-          draft.scope = v;
-          explain();
-        },
-      ),
+      scope,
       select(
         '分析维度',
         [
@@ -220,7 +440,7 @@ window.createAnalysisPanelsUI = ({
             k,
             window.BIFieldLabels.field({ grouping: getGrouping() }, k, M.labels[k]),
           ]),
-          ...s.columns.map((c) => [c.id, c.label]),
+          ...M.analysisColumns(s).map((c) => [c.id, c.label]),
         ],
         q.dimension,
         (v) => (q.dimension = v),
@@ -304,14 +524,7 @@ window.createAnalysisPanelsUI = ({
       q.filters.forEach((f, i) =>
         chips.append(
           btn(
-            window.BIFieldLabels.field(
-              { grouping: getGrouping() },
-              f.field,
-              M.labels[f.field] || s.columns.find((c) => c.id === f.field)?.label,
-            ) +
-              ' ' +
-              f.values.join('、') +
-              ' ×',
+            filterCaption(f, s) + ' ×',
             () => {
               q.filters.splice(i, 1);
               showFilters();
@@ -322,11 +535,22 @@ window.createAnalysisPanelsUI = ({
     }
     const tools = el('div', undefined, 'lab-toolbar');
     tools.append(
-      btn('添加本板块筛选', () =>
-        openFilter({
-          query: () => q,
-          onApply: (f) => {
-            q.filters.push(f);
+      btn('设置此图筛选', () =>
+        openCombinedFilters({
+          title: '筛选此图 · ' + (draft.title || '分析板块'),
+          applyLabel: '使用这些条件',
+          query: draft.scope === 'independent' ? q :
+            { ...q, range: pageQuery.range, start: pageQuery.start, end: pageQuery.end },
+          linked: pageQuery.filters,
+          linkedLabel: '跟随页面的条件',
+          host: d,
+          help: '可同时筛选多个表头。完成板块编辑后保存这些条件。',
+          onApply: (filters) => {
+            q.filters = filters;
+            if (draft.scope === 'page' && filters.length) {
+              draft.scope = scope.lastChild.value = 'filters';
+              explain();
+            }
             showFilters();
           },
         }),
@@ -340,6 +564,7 @@ window.createAnalysisPanelsUI = ({
               throw Error('分析范围已经变化，请重新打开编辑。');
             draft.query = P.portableQuery(q, s);
             P.panel(draft);
+            P.effective(draft, pageQuery, s);
             mutate(() => {
               const target = current(),
                 index = target.panels.findIndex((p) => p.id === panelId);
@@ -539,20 +764,166 @@ window.createAnalysisPanelsUI = ({
     body.append(bar);
     status();
   }
-  function draw(node, tools, p, data, q) {
+  function openDailyTrend(reportData, panelQuery, templateMap) {
+    const config = getConfig();
+    const fields = reportData.breakdown || {};
+    const dimensions = [
+      ['all', '全部'],
+      ['employee', '责任人', fields.employeeField],
+      ['process', '责任工序', fields.processField],
+      ['reason', '判定原因', fields.reasonField],
+    ];
+    const dateRange = reportData.range;
+    const request = {
+      sourceId: reportData.sourceId,
+      query: { ...panelQuery, range: 'custom', ...dateRange },
+      ...(templateMap ? { templateMap } : {}),
+    };
+    const opener = document.activeElement;
+    const d = dialog('按日不良趋势');
+    d.className += ' lab-trend-explorer';
+    d.setAttribute('aria-label', '按日不良趋势');
+    const header = el('div', undefined, 'lab-trend-explorer-head');
+    const title = d.firstChild;
+    title.remove();
+    header.append(title, btn('关闭趋势', () => d.close()));
+    d.append(header, el('p', `${dateRange.start} 至 ${dateRange.end} · 沿用当前筛选`, 'lab-muted'));
+    const controls = el('div', undefined, 'lab-trend-explorer-controls');
+    const choices = el('div');
+    choices.setAttribute('role', 'status');
+    choices.className = 'lab-muted';
+    const chartStatus = el('p', '', 'lab-muted');
+    chartStatus.setAttribute('role', 'status');
+    const surface = el('div', undefined, 'lab-panel-content');
+    let dimension = dimensions[0], chosen = '', choiceVersion = 0, trendVersion = 0, timer;
+    const roleField = select('趋势对象', dimensions.map(([id, label]) => [id, label]), dimension[0], changeDimension);
+    const searchField = field('搜索对象', '', () => {});
+    const lookup = searchField.lastChild;
+    lookup.maxLength = 100;
+    lookup.placeholder = '输入姓名、工号或关键词';
+    const valueField = select('选定对象', [], '', (value) => {
+      chosen = value;
+      return readTrend();
+    });
+    const values = valueField.lastChild;
+    controls.append(roleField, searchField, valueField);
+    d.append(controls, choices, chartStatus, surface);
+    d.onclose = () => {
+      clearTimeout(timer);
+      d.remove();
+      opener?.focus();
+    };
+    lookup.oninput = () => {
+      clearTimeout(timer);
+      choiceVersion++;
+      values.disabled = true;
+      timer = setTimeout(readOptions, 220);
+    };
+
+    async function changeDimension(id) {
+      dimension = dimensions.find(([key]) => key === id) || dimensions[0];
+      chosen = lookup.value = '';
+      choiceVersion++;
+      clearTimeout(timer);
+      values.replaceChildren();
+      values.disabled = true;
+      searchField.hidden = valueField.hidden = !dimension[2];
+      choices.textContent = dimension[0] !== 'all' && !dimension[2]
+        ? '当前来源未绑定「' + dimension[1] + '」表头。' : '';
+      await readTrend();
+      if (dimension[2]) await readOptions();
+    }
+
+    async function readOptions() {
+      const current = ++choiceVersion;
+      const search = lookup.value.trim();
+      const key = dimension[2];
+      if (!key || !d.isConnected) return;
+      values.disabled = true;
+      choices.textContent = '正在查找…';
+      try {
+        const result = await call('facets', { ...request, field: key, search, matchOp: 'contains' });
+        if (current !== choiceVersion || !d.isConnected) return;
+        values.replaceChildren();
+        values.add(new Option('请选择' + dimension[1], ''));
+        const rows = result.values.filter(({ value }) => value && value.length <= 512);
+        for (const row of rows)
+          values.add(new Option(`${row.label} · ${fmt(row.count)}条`, row.value));
+        values.value = rows.some(({ value }) => value === chosen) ? chosen : '';
+        values.disabled = !rows.length;
+        choices.textContent = rows.length ? (result.more ? '还有更多结果，可输入关键词缩小范围。' : '')
+          : '当前筛选没有匹配的' + dimension[1] + '。';
+      } catch (e) {
+        if (current === choiceVersion && d.isConnected) choices.textContent = e.message;
+      }
+    }
+
+    async function readTrend() {
+      const current = ++trendVersion;
+      const [scope, label, key] = dimension;
+      const value = chosen;
+      surface.replaceChildren();
+      if (scope !== 'all' && !value) {
+        chartStatus.textContent = key ? '选定' + label + '后查看每天的不良数量。' : '';
+        return;
+      }
+      chartStatus.textContent = '正在计算按日趋势…';
+      try {
+        const filters = request.query.filters;
+        const query = M.query({
+          ...request.query, metric: 'quantity',
+          filters: key ? [...filters, { field: key, op: 'equals', values: [value], caseSensitive: true }] : filters,
+        });
+        const result = await call('analyze', {
+          ...request, query, period: 'day', page: 1, productionId: config.productionSource,
+        });
+        if (current !== trendVersion || !d.isConnected) return;
+        if (result.revision !== reportData.revision) throw Error('数据已更新，请关闭趋势并重新查询。');
+        const points = result.trend || [];
+        if (!points.length) {
+          chartStatus.textContent = '当前条件没有可以绘制的业务日。';
+          return;
+        }
+        const title = scope === 'all' ? '全部' : label + ' · ' + value;
+        chartStatus.textContent = title + ' · ' + (result.metricLabel || '不良数量') + ' ' + fmt(result.quantity);
+        drawChart(surface, {
+          title, type: 'line', metric: 'quantity',
+          data: points.map(({ label, quantity }) => ({ label, value: quantity })),
+        }, {
+          showTitle: false,
+          bridgeMissing: true,
+          motionKey: 'bi/daily-trend-explorer',
+          inspect: result.metricLabel || '不良数量',
+          pointAction(index) {
+            const point = points[index];
+            if (!openChartRows || !point?.rows || !point.start || !point.end) return;
+            return () => openChartRows({ ...result, query }, title + ' · ' + point.label, [],
+              { start: point.start, end: point.end }, null, { templateMap });
+          },
+        });
+      } catch (e) {
+        if (current === trendVersion && d.isConnected) chartStatus.textContent = e.message;
+      }
+    }
+    return changeDimension('all');
+  }
+  function draw(node, tools, p, data, q, templateMap, trendActions) {
+    if (trendActions && data.range)
+      trendActions.append(btn('按日看趋势', () => openDailyTrend(data, q, templateMap)));
     if (data.empty) {
       node.append(el('p', data.message || '当前条件没有数据。', 'lab-empty'));
       return;
     }
+    const trendGrain = p.kind === 'trend' && data.panelTrendPeriod === 'day' ? ' · 按日' : '';
     node.append(
       el(
         'p',
-        `${data.range.start} 至 ${data.range.end} · ${data.recordCount}条 · ${p.scope === 'independent' ? '独立范围' : p.scope === 'filters' ? '页面条件＋本板块条件' : '跟随页面'}`,
+        `${data.range.start} 至 ${data.range.end} · ${data.recordCount}条 · ${p.scope === 'independent' ? '独立日期 · 叠加页面筛选' : p.scope === 'filters' ? '页面条件＋本板块条件' : '跟随页面'}${trendGrain}`,
         'lab-muted',
       ),
     );
     const content = el('div', undefined, 'lab-panel-content');
-    content.setAttribute('style', `max-height:${p.height}px;overflow:auto`);
+    content.inert = node.hasAttribute('data-layout-editing');
     if (p.kind === 'metric') {
       const value = {
         records: data.recordCount,
@@ -589,43 +960,87 @@ window.createAnalysisPanelsUI = ({
         table.append(row);
       });
       content.append(table);
-    } else
-      drawChart(content, {
+    } else {
+      const trend = p.kind === 'trend';
+      const points = trend ? data.panelTrend || data.trend : data.points;
+      const dimension = window.BIFieldLabels.field(data, q.dimension,
+        M.labels[q.dimension] || source()?.columns.find((c) => c.id === q.dimension)?.label);
+      const peaks = trend && q.metric === 'rate' ? peakRatePeriods(points) : [];
+      if (peaks.length) content.append(el('p', '可计算时段中最高', 'lab-peak-tag rate'));
+      const chart = {
         title: p.title || '分析',
-        type: p.kind === 'trend' ? 'line' : q.chartType,
+        type: trend ? 'line' : q.chartType,
         metric: q.metric,
-        data: (p.kind === 'trend' ? data.trend : data.points).map((point) => ({
-          label: point.label,
+        data: points.map((point) => ({
+          label: !trend && P.blankCategory(point) ? '未填写' + (dimension || '分类') : point.label,
           value: point[q.metric],
+          ...(point.other ? { other: true } : {}),
+          ...(peaks.includes(point) ? { highlight: 'rate' } : {}),
         })),
+      };
+      drawChart(content, chart, {
+        showTitle: false,
+        bridgeMissing: trend,
+        motionKey: 'bi/' + p.id,
+        inspect: q.metric === 'rate' ? '不良率' : data.metricLabel || '不良数量',
+        pointAction(index) {
+          const point = points[index];
+          if (!openChartRows || !point || !point.rows || point.other) return;
+          if (trend) {
+            if (!point.start || !point.end) return;
+            return () => openChartRows(data, point.label, [],
+              { start: point.start, end: point.end }, null, { templateMap });
+          }
+          if (typeof point.key !== 'string') return;
+          return () => openChartRows(data, point.label, [], data.range, null,
+            { chartGroup: point.key, templateMap });
+        },
       });
+      const insight = P.chartInsight(p.kind, data, q, dimension);
+      if (insight) {
+        const note = el('p', undefined, 'lab-panel-insight');
+        note.setAttribute('data-panel-insight', p.id);
+        if (insight.summary) note.append(el('strong', insight.summary));
+        if (insight.detail) note.append(el('span', insight.detail));
+        node.append(note);
+      }
+    }
     node.append(content);
     if (['trend', 'chart'].includes(p.kind) && report)
-      tools.append(btn('将本板块加入报告', () => report(p, q, data)));
+      tools.append(btn(q.metric === 'rate' ? '将本板块的数量加入报告' : '将本板块加入报告',
+        () => report(p, q, data)));
   }
   function mount(body, base) {
+    layoutHandle?.destroy();
     const view = current();
     if (!view) return;
     const own = ++mounting,
       sourceId = source().id,
       s = source(),
       period = getPeriod(),
-      baseQuery = query();
+      productionId = getConfig().productionSource,
+      templateMap = getTemplateMap(),
+      baseQuery = base.query || query();
     const grid = el('div', undefined, 'lab-custom-panels');
+    const toolbar = el('div', undefined, 'lab-layout-toolbar');
+    toolbar.setAttribute('data-bi-layout-toolbar', '');
+    if (view.panels.length && window.ChartLayout) body.append(toolbar);
     body.append(grid);
     if (!view.panels.length)
-      grid.append(el('p', '在「详细配置 → 分析方案与板块」中新增板块，可添加图表、数据表或指标。', 'lab-empty'));
-    const work = [];
+      grid.append(el('p', '点「添加分析内容」，选择想看的图表或数字。', 'lab-empty'));
+    const work = [], cards = new Map();
     for (const p of view.panels) {
       const node = el('section', undefined, 'lab-panel lab-custom-panel');
+      node.id = 'labAnalysisPanel-' + p.id;
+      node.tabIndex = -1;
       node.setAttribute('data-panel-id', p.id);
-      node.setAttribute('data-width', String(p.width));
+      node.setAttribute('data-panel-kind', p.kind);
       const head = el('div', undefined, 'lab-custom-panel-head');
       head.append(el('h3', p.title || '分析板块'));
       const menu = el('details', undefined, 'lab-options lab-panel-menu');
       const tools = el('div', undefined, 'lab-panel-actions');
       for (const [label, fn] of [
-        ['编辑', () => edit(p.id)],
+        ['编辑', () => edit(p.id, baseQuery)],
         ['复制', () => duplicate(p.id)],
         ['前移', () => move(p.id, -1)],
         ['后移', () => move(p.id, 1)],
@@ -633,39 +1048,116 @@ window.createAnalysisPanelsUI = ({
       ])
         tools.append(btn(label, fn));
       menu.append(el('summary', '板块操作'), tools);
-      head.append(menu);
+      const actions = el('div', undefined, 'lab-trend-panel-actions');
+      if (p.enabled) {
+        const count = p.scope === 'page' ? 0 : p.query.filters.length;
+        const filter = btn(count ? '筛选此图 · ' + count : '筛选此图', () => filterPanel(p.id, baseQuery, s));
+        filter.setAttribute('data-panel-filter', p.id);
+        actions.append(filter);
+      }
+      actions.append(menu);
+      const trendActions = p.id === 'trend' && p.kind === 'trend' && p.enabled ? actions : null;
+      head.append(actions);
       node.append(head);
       grid.append(node);
+      cards.set(p.id, { node, actions });
       if (!p.enabled) {
         node.append(el('p', '此板块已隐藏，编辑后可重新显示。', 'lab-muted'));
         continue;
       }
       try {
         const q = P.effective(p, baseQuery, s);
-        if (JSON.stringify(q) === JSON.stringify(baseQuery)) draw(node, tools, p, base, q);
+        if (q.filters.length) {
+          const local = p.scope === 'page' ? [] : P.bindQuery(p.query, s).filters;
+          const rules = local.length ? local : baseQuery.filters;
+          const detail = el('details', undefined, 'lab-panel-filter-summary');
+          const preview = rules.slice(0, 2).map(rule => filterCaption(rule, s, 2)).join('；');
+          const extra = rules.length > 2 ? '（另 ' + (rules.length - 2) + ' 条）' : '';
+          detail.append(el('summary', (local.length ? '此图条件　' : '页面条件　') + preview + extra));
+          for (const [label, items] of [['页面', baseQuery.filters], ['此图', local]]) {
+            if (items.length) detail.append(el('p', label + '　' +
+              items.map(rule => filterCaption(rule, s, Infinity)).join('；')));
+          }
+          node.append(detail);
+        }
+        if (JSON.stringify(q) === JSON.stringify(baseQuery)) draw(node, tools, p, base, q, templateMap, trendActions);
         else {
           const loading = el('p', '正在计算本板块…', 'lab-muted');
           node.append(loading);
-          work.push({ p, node, tools, q, loading });
+          work.push({ p, node, tools, q, loading, trendActions });
         }
       } catch (e) {
         node.append(el('p', e.message, 'lab-error'));
       }
     }
+    let editing = false, original = null;
+    const geometry = () => view.panels.map(({ id, width, height }) => ({ id, width, height }));
+    function showLayout(reorder = false) {
+      const items = view.panels.map((p) => {
+        const { node, actions } = cards.get(p.id);
+        node.setAttribute('data-width', String(p.width));
+        node.style.setProperty('--lab-panel-height', p.height + 'px');
+        if (editing) node.setAttribute('data-layout-editing', '');
+        else node.removeAttribute('data-layout-editing');
+        actions.hidden = editing;
+        const content = node.querySelector('.lab-panel-content');
+        if (content) content.inert = editing;
+        if (reorder) grid.append(node);
+        return { id: p.id, title: p.title || '分析板块', node, width: p.width, height: p.height };
+      });
+      layoutHandle = window.ChartLayout?.attach({ grid, items, editing, onChange: commit });
+    }
+    function commit(layout) {
+      if (!editing || !grid.isConnected || current() !== view) return;
+      mutate(() => P.applyLayout(view, layout));
+      showLayout(true);
+    }
+    function finish() {
+      editing = false;
+      original = null;
+      showLayout();
+      showTools();
+      toolbar.firstChild.focus();
+    }
+    function showTools() {
+      toolbar.replaceChildren();
+      const toggle = btn(editing ? '完成布局' : '调整布局', async () => {
+        if (editing) {
+          await flush();
+          if (grid.isConnected) finish();
+          return;
+        }
+        original = geometry();
+        editing = true;
+        showLayout();
+        showTools();
+        toolbar.firstChild.focus();
+      }, editing);
+      toggle.setAttribute('aria-pressed', String(editing));
+      toolbar.append(toggle);
+      if (editing) toolbar.append(btn('撤销本次调整', async () => {
+        if (JSON.stringify(original) !== JSON.stringify(geometry())) commit(original);
+        await flush();
+        if (grid.isConnected) finish();
+      }), el('span', '拖动标题把手换位置，拖动底角调大小。', 'lab-muted'));
+    }
+    showLayout();
+    if (view.panels.length && window.ChartLayout) showTools();
     (async () => {
       for (const task of work) {
         if (own !== mounting || !task.node.isConnected) return;
         try {
           const data = await call('analyze', {
             sourceId,
-            productionId: getConfig().productionSource,
+            productionId,
             period,
             query: task.q,
             page: 1,
+            ...(templateMap ? { templateMap } : {}),
           });
           if (own !== mounting || !task.node.isConnected) return;
           task.loading.remove();
-          draw(task.node, task.tools, task.p, data, task.q);
+          draw(task.node, task.tools, task.p, data, task.q, templateMap, task.trendActions);
         } catch (e) {
           if (own === mounting && task.node.isConnected) task.loading.textContent = e.message;
         }
@@ -696,22 +1188,34 @@ window.createAnalysisPanelsUI = ({
   return Object.freeze({
     load,
     flush,
+    localQuery,
     query,
     setQuery,
+    reference,
+    inheritedFilters,
+    reportFilterChoices,
+    reportChartSelection,
+    setReference,
     toolbar,
+    quickAdd,
     mount,
     poll,
     assertValid() {
-      query();
+      const currentQuery = query();
       if (bindingError) throw Error(bindingError);
+      return currentQuery;
     },
     showSummary: () => ensure()?.showSummary !== false,
     invalidate: () => {
       mounting++;
+      layoutHandle?.destroy();
+      layoutHandle = null;
     },
     clear() {
       lifecycle++;
       mounting++;
+      layoutHandle?.destroy();
+      layoutHandle = null;
       clearTimeout(timer);
       state = null;
       signature = '';

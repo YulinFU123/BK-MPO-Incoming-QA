@@ -43,7 +43,7 @@ test('barcode geometry repeats across a batch and survives single/full SVG with 
     assert.equal(pos.barcodes[0].y - pos.y, 26);
   }
   assert.equal((render.pageSvg(p, 0).match(/data-barcode="code128"/g) || []).length, 2);
-  assert.ok(render.labelSvg(p, 1).includes('x="2" y="26" width="58" height="8"'));
+  assert.match(render.labelSvg(p, 1), /<g data-element-id="barcode"[^>]*><path d="M2 26h[^v]+v8/);
   assert.ok(render.printHtml(p).includes('data-barcode="code128"'));
   const resized = template.resize(make(), 124, 80);
   assert.equal(resized.version, 2);

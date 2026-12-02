@@ -125,6 +125,14 @@ class OriginalReportTests(unittest.TestCase):
                              ('ltDnDiag', '000000', 'FFFFFF'))
         self.assertEqual([total[f'A{i}'].value for i in range(2, 13)], [f'{i:04}' for i in range(1, 12)])
         self.assertEqual((total['I2'].data_type, total['I2'].value), ('s', '=合成文本'))
+        self.assertIsNone(total['Y12'].value)
+        for sheet in book.worksheets:
+            records = result['groups'].get(sheet.title, result['recordCount'])
+            for row in sheet.iter_rows(max_row=records + 1, max_col=len(report.HEADERS)):
+                for cell in row:
+                    border = cell.border
+                    self.assertEqual({edge.style for edge in (border.left, border.right, border.top, border.bottom)},
+                                     {'thin'}, cell.coordinate)
         for index, sheet in enumerate(book.worksheets[1:]):
             self.assertEqual((len(sheet._pivots), len(sheet._charts)), (1, 1))
             pivot, chart = sheet._pivots[0], sheet._charts[0]
@@ -141,6 +149,25 @@ class OriginalReportTests(unittest.TestCase):
             service.handle(self.db, self.body)
         with self.assertRaisesRegex(ValueError, '不能与原始模板相同'):
             service.handle(self.db, {**self.body, 'output': str(self.template)})
+
+    def test_appended_panel_charts_preserve_original_template_charts_pivots_and_print_areas(self):
+        baseline = self.root / 'baseline.xlsx'
+        service.handle(self.db, {**self.body, 'output': str(baseline)})
+        q = {**self.body['query'], 'dimension': 'defect', 'metric': 'quantity'}
+        panels = [{'id': kind, 'title': kind, 'kind': 'chart', 'scope': 'filters', 'period': 'day',
+                   'productionId': '', 'query': {**q, 'chartType': kind}} for kind in ('column', 'pie')]
+        result = service.handle(self.db, {**self.body, 'workbenchCharts': panels})
+        self.assertEqual(result['sheets'][-1], '工作台图表')
+        with ZipFile(baseline) as before, ZipFile(self.output) as after:
+            for name in before.namelist():
+                if name.startswith(('xl/worksheets/', 'xl/charts/', 'xl/pivot', 'xl/drawings/')):
+                    self.assertEqual(before.read(name), after.read(name), name)
+        from contextlib import closing
+        with closing(openpyxl.load_workbook(self.output)) as final, closing(openpyxl.load_workbook(baseline)) as old:
+            self.assertEqual(final['总表'].print_area, old['总表'].print_area)
+            self.assertEqual([type(c).__name__ for c in final['工作台图表']._charts], ['BarChart', 'PieChart'])
+            self.assertEqual(final['工作台图表']._charts[0].type, 'col')
+        self.assertEqual(hashlib.sha256(self.template.read_bytes()).hexdigest(), self.template_hash)
 
     def test_single_category_and_stale_query(self):
         self.body['query']['filters'].append({

@@ -75,6 +75,18 @@ test('applying light-dark-light resets the whole document without sharing mutabl
   assert.equal(theme.normalize('unknown'), 'silver');
   assert.throws(() => theme.applyDocument(root, 'silver', 'unsupported'));
 });
+test('glass defines a separate translucent material with a solid contrast fallback', () => {
+  const glass = theme.variables('glass'), solid = theme.variables('glass', { forcedColors: true });
+  assert.match(glass['--material-fill'], /^#[0-9a-f]{8}$/);
+  assert.match(glass['--surface'], /^#[0-9a-f]{6}$/);
+  assert.match(glass['--material-menu'], /^#[0-9a-f]{8}$/);
+  assert.notEqual(glass['--material-menu'], glass['--material-fill']);
+  assert.ok(ratio(theme.palette('glass').accent, theme.palette('glass').selected) >= 4.5);
+  assert.equal(solid['--material-fill'], 'Canvas');
+  assert.equal(solid['--material-menu'], 'Canvas');
+  assert.equal(solid['--material-shine'], 'transparent');
+  assert.equal(theme.variables('silver')['--material-fill'], theme.palette('silver').surface);
+});
 test('embedded scripts normalize untrusted themes, preserve appearance previews and honor forced colors', () => {
   for (const surface of ['legacy', 'bi']) {
     const root = rootNode();

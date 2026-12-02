@@ -26,7 +26,7 @@ PAGES.charts = el => {
   if (S.sel.chart >= list.length) S.sel.chart = Math.max(0, list.length - 1);
   const c = list[S.sel.chart];
   const left = h('div', { class: 'list' }, h('div', { style: { padding: '6px 6px 10px' } }, h('button', { class: 'btn pri', style: { width: '100%' }, onclick: () => { list.push({ enabled: true, page: '自定义图表', title: '新图表', type: '横向条形图', scheme: names[0] || '', cat: '责任员工', ser: '', metric: 'pcs', top: 15, sort: '降序', range: '' }); S.sel.chart = list.length - 1; touch(); render(); } }, '+ 新建图表')),
-    list.map((x, i) => h('div', { class: 'item' + (i === S.sel.chart ? ' on' : '') + (x.enabled === false ? ' off' : ''), onclick: () => { S.sel.chart = i; render(); } }, toggle(x.enabled !== false, v => { x.enabled = v; touch(); render(); }, true),
+    list.map((x, i) => h('div', { class: 'item' + (i === S.sel.chart ? ' on' : '') + (x.enabled === false ? ' off' : ''), onclick: () => { S.sel.chart = i; render(); } }, toggle(x.enabled !== false, v => { x.enabled = v; touch(); render(); }, true, '启用图表 ' + (x.title || (i + 1))),
       h('div', {}, h('div', { class: 'nm' }, x.title || '（未命名）'), h('div', { class: 'ds' }, `${x.type} · ${x.scheme || '全部'}`)))));
   const right = h('div', {});
   if (!c) right.append(empty('还没有图表'));
@@ -82,7 +82,7 @@ PAGES.dash = el => {
   const PC = [['矩阵上升红色%', '较前一日上升超过此比例（且≥2pcs）标红'], ['矩阵上升橙色%', '上升超过此比例标橙'], ['矩阵下降绿色%', '下降超过此比例标绿'], ['集中度高阈值', 'TOP1人员占比 ≥ 此值 = 高度集中（优先查人员）'], ['集中度中阈值', '介于中/高之间 = 中度集中；低于 = 分散（查工艺/物料）']];
   el.append(card('趋势与预警参数', null, null, h('div', { class: 'g4' }, T.map(t => num_(t[0], t[0], t[1], t[2] || 1))), h('div', { class: 'g3 mt' }, PC.map(t => pctIn(t[0], t[0], t[1])))));
   const OUT = [['输出驾驶舱', '01 每日驾驶舱'], ['输出趋势分析', '02 趋势分析'], ['输出月度分析', '03 月度分析'], ['输出风险与集中度', '04 风险与集中度'], ['输出自定义图表', '06 自定义图表'], ['输出方案分析表', '各方案分析表'], ['输出改善项目', '07 改善项目']];
-  el.append(card('输出内容与分析表', null, null, h('div', { class: 'g4' }, OUT.map(o => h('div', { class: 'gap' }, toggle(P[o[0]] === '是', v => { P[o[0]] = v ? '是' : '否'; touch(); }), h('span', {}, o[1])))),
+  el.append(card('输出内容与分析表', null, null, h('div', { class: 'g4' }, OUT.map(o => h('div', { class: 'gap' }, toggle(P[o[0]] === '是', v => { P[o[0]] = v ? '是' : '否'; touch(); }, false, o[1]), h('span', {}, o[1])))),
     h('div', { class: 'g3 mt2' }, num_('方案表：人员图显示前 N 名', '图表人员TOP'), num_('方案表：不良图显示前 N 种', '图表不良TOP'), num_('交叉表最多列数', '交叉表最多列数'))));
 };
 
@@ -132,7 +132,7 @@ PAGES.improve = el => {
   el.append(card('改善项目', '登记项目和开始日期，报表自动对比改善前后每日平均不良 pcs', h('button', { class: 'btn pri sm', onclick: () => { list.push({ enabled: true, name: '新改善项目', item: '', proc: '', owner: '', start: new Date().toISOString().slice(0, 10), plan: '', n: 7 }); touch(); render(); } }, '+ 新增项目'),
     banner('info', '判定：改善率 ≥20% = 改善有效；−10%~20% = 效果不明显；≤ −10% = 恶化；改善后不足 3 个生产日 = 数据不足。'),
     list.length ? list.map((m, i) => h('div', { style: { border: '1px solid var(--line)', borderRadius: '9px', padding: '12px 14px', marginBottom: '10px' } },
-      h('div', { class: 'gap', style: { marginBottom: '8px' } }, toggle(m.enabled !== false, v => { m.enabled = v; touch(); }), h('b', {}, m.name || '（未命名）'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost danger', onclick: () => { list.splice(i, 1); touch(); render(); } }, '删除')),
+      h('div', { class: 'gap', style: { marginBottom: '8px' } }, toggle(m.enabled !== false, v => { m.enabled = v; touch(); }, false, '启用改善项目 ' + (m.name || (i + 1))), h('b', {}, m.name || '（未命名）'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost danger', onclick: () => { list.splice(i, 1); touch(); render(); } }, '删除')),
       h('div', { class: 'g4' }, field('项目名称', inp(m.name, v => { m.name = v; touch(); })), field('标准不良项目（空=全部）', sel((sc.items || []).map(x => x.v), m.item, v => { m.item = v; touch(); }, { blank: '全部' })),
         field('责任工序（空=全部）', sel((sc.procs || []).map(x => x.v), m.proc, v => { m.proc = v; touch(); }, { blank: '全部' })), field('负责人', inp(m.owner, v => { m.owner = v; touch(); }))),
       h('div', { class: 'g4 mt' }, field('开始日期', h('input', { type: 'date', value: m.start, onchange: e => { m.start = e.target.value; touch(); } })), field('计划完成', h('input', { type: 'date', value: m.plan, onchange: e => { m.plan = e.target.value; touch(); } })),

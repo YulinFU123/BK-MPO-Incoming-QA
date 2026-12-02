@@ -13,10 +13,35 @@ function bucket(date, grain) {
   }
   return date;
 }
+function calendarPeriod(start, grain) {
+  if (grain === 'month') {
+    const last = new Date(start + 'T00:00:00Z');
+    last.setUTCMonth(last.getUTCMonth() + 1, 0);
+    return { start, end: last.toISOString().slice(0, 10) };
+  }
+  return { start, end: grain === 'week' ? shiftISODate(start, 6) : start };
+}
+function overviewPeriods(anchor, grain, latest) {
+  const size = { day: 14, week: 8, month: 6 }[grain];
+  const start = bucket(anchor, grain);
+  const periods = [{ start, end: latest >= start && latest < anchor ? latest : anchor }];
+  while (periods.length < size) {
+    const prior = bucket(shiftISODate(periods[0].start, -1), grain);
+    periods.unshift(calendarPeriod(prior, grain));
+  }
+  return periods;
+}
+function overviewPrevious(periods, grain) {
+  const current = periods.at(-1),
+    previous = periods.at(-2);
+  if (current.end === calendarPeriod(current.start, grain).end) return previous;
+  const end = shiftISODate(previous.start, dateRange(current.start, current.end).days - 1);
+  return { start: previous.start, end: end < previous.end ? end : previous.end };
+}
 function buildHomeReport(snapshot, input, { today } = {}) {
   const {
-    start,
-    end,
+    start: requestedStart,
+    end: requestedEnd,
     datasetId = '',
     filters = {},
     grain = 'week',
@@ -25,8 +50,10 @@ function buildHomeReport(snapshot, input, { today } = {}) {
     page = 1,
     pageSize = 10,
     sort = { field: 'date', direction: 'desc' },
+    periodOverview = false,
+    periodAnchor,
   } = input;
-  const range = dateRange(start, end);
+  const requestedRange = dateRange(requestedStart, requestedEnd);
   strictISODate(today);
   if (
     !filters ||
@@ -36,6 +63,7 @@ function buildHomeReport(snapshot, input, { today } = {}) {
     Object.values(filters).some((v) => typeof v !== 'string' || v.length > 512) ||
     !['', 'notClosed', 'overdue'].includes(followup) ||
     !['day', 'week', 'month'].includes(grain) ||
+    typeof periodOverview !== 'boolean' ||
     typeof search !== 'string' ||
     search.length > 128 ||
     !Number.isSafeInteger(page) ||
@@ -55,6 +83,8 @@ function buildHomeReport(snapshot, input, { today } = {}) {
     !['asc', 'desc'].includes(sort.direction)
   )
     throw new PlatformError('INVALID_QUERY', '首页筛选或排序条件无效。');
+  if (periodAnchor !== undefined) strictISODate(periodAnchor, 'periodAnchor');
+  const dataset = (snapshot.datasets || []).find((d) => d.id === datasetId);
   const legacy = snapshot.legacyState,
     raw = new Map((legacy?.records || []).map((r, i) => [r.id, { r, i }]));
   const templates = legacy?.templates || [];
@@ -83,6 +113,18 @@ function buildHomeReport(snapshot, input, { today } = {}) {
       workflowAvailable: !!entry,
     };
   });
+  let periods, comparisonScope, range = requestedRange;
+  if (periodOverview) {
+    let latest = '';
+    for (const row of rows) if (row.date > latest) latest = row.date;
+    for (const fact of snapshot.facts || [])
+      if (dataset && fact.datasetId === datasetId && fact.businessDate > latest)
+        latest = fact.businessDate;
+    periods = overviewPeriods(periodAnchor || latest || requestedEnd, grain, latest);
+    range = dateRange(periods.at(-1).start, periods.at(-1).end);
+    comparisonScope = overviewPrevious(periods, grain);
+  }
+  const { start, end } = range;
   const passes = (r) =>
     Object.entries(filters).every(
       ([key, value]) => r[key === 'serialNumber' ? 'sn' : key] === value,
@@ -97,10 +139,11 @@ function buildHomeReport(snapshot, input, { today } = {}) {
           typeof v === 'string' &&
           v.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
       ));
-  const selected = rows.filter((r) => r.date >= start && r.date <= end && passes(r));
-  const prevStart = shiftISODate(start, -range.days),
-    prevEnd = shiftISODate(start, -1);
-  const previous = rows.filter((r) => r.date >= prevStart && r.date <= prevEnd && passes(r));
+  const candidates = periods ? rows.filter(passes) : rows;
+  const selected = candidates.filter((r) => r.date >= start && r.date <= end && (periods || passes(r)));
+  const prevStart = comparisonScope?.start || shiftISODate(start, -range.days),
+    prevEnd = comparisonScope?.end || shiftISODate(start, -1);
+  const previous = candidates.filter((r) => r.date >= prevStart && r.date <= prevEnd && (periods || passes(r)));
   const rank = (items, key) => {
     const m = new Map();
     for (const r of items) m.set(r[key] || '', (m.get(r[key] || '') || 0) + 1);
@@ -117,7 +160,6 @@ function buildHomeReport(snapshot, input, { today } = {}) {
           .filter((v) => typeof v === 'string' && v !== ''),
       ),
     ].sort((a, b) => a.localeCompare(b, 'zh-CN'));
-  const dataset = (snapshot.datasets || []).find((d) => d.id === datasetId);
   const qualityFilters = {
     ...filters,
     ...(search.trim() ? { _search: search } : {}),
@@ -134,6 +176,39 @@ function buildHomeReport(snapshot, input, { today } = {}) {
         filters: qualityFilters,
       })
     : null;
+  const periodResult = {};
+  if (periods) {
+    const lookups = new Map(periods.map((span) => [span.start, { span, rows: 0, facts: [] }]));
+    for (const row of candidates) {
+      const item = lookups.get(bucket(row.date, grain));
+      if (item && row.date <= item.span.end) item.rows++;
+    }
+    for (const fact of snapshot.facts || []) {
+      if (!dataset || fact.datasetId !== datasetId) continue;
+      const item = lookups.get(bucket(fact.businessDate, grain));
+      if (item && fact.businessDate <= item.span.end) item.facts.push(fact);
+    }
+    const measure = (span, count, summary) => {
+      const days = dateRange(span.start, span.end).days;
+      return { ...span, key: span.start, days, covered: days,
+        quantity: summary?.totals.defectiveUnits ?? null, rowCount: count };
+    };
+    const periodTrend = [...lookups.values()].map(({ span, rows, facts }) =>
+      measure(span, rows, !dataset ? null : summarizeQualityFacts(facts, {
+        ...span, datasetId, filters: qualityFilters,
+      })),
+    );
+    const delta = selected.length - previous.length;
+    periodResult.periodTrend = periodTrend;
+    periodResult.periodComparison = {
+      grain,
+      current: periodTrend.at(-1),
+      previous: measure(comparisonScope, previous.length, previousQuality),
+      complete: true,
+      delta,
+      changeRate: previous.length ? delta / previous.length : null,
+    };
+  }
   const bins = new Map();
   for (const date of range.dates) {
     const key = bucket(date, grain);
@@ -143,7 +218,7 @@ function buildHomeReport(snapshot, input, { today } = {}) {
   }
   for (const r of selected) bins.get(bucket(r.date, grain)).count++;
   for (const r of previous) {
-    const aligned = shiftISODate(r.date, range.days),
+    const aligned = periods ? start : shiftISODate(r.date, range.days),
       b = bins.get(bucket(aligned, grain));
     if (b) b.previousCount++;
   }
@@ -219,6 +294,7 @@ function buildHomeReport(snapshot, input, { today } = {}) {
     selectedIdCount: new Set(selected.map((r) => r.id)).size,
     omittedObservations: snapshot.legacyQuality?.stats?.rejected || 0,
     dateBasis: { observations: '发现日期', quality: '检验业务日' },
+    ...periodResult,
     note: '关联条数不是人员责任判定；件数来自选定检验数据集，不从异常记录条数推算。',
   };
 }

@@ -164,7 +164,7 @@
   color: var(--text);
   border-color: var(--line);
 }
-:root[data-ui-theme] .workspace-manager .wm-button:hover {
+:root[data-ui-theme] .workspace-manager .wm-button:enabled:hover {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
@@ -177,6 +177,67 @@
 }
 :root[data-ui-theme] .workspace-manager .wm-card.selected {
   border-color: var(--accent);
+}
+:root[data-ui-theme] .workspace-manager :is(.wm-button.primary, .wm-button.chosen):enabled:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+/* A set of mutually exclusive commands shares one rail. A solid selection
+   and an inset keyline keep hover, selection and keyboard focus distinct. */
+:root[data-ui-theme] .control-segments {
+  display: inline-flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-inline-size: 100%;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+:root[data-ui-theme] .control-segments > button[aria-pressed] {
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+:root[data-ui-theme] .control-segments > button[aria-pressed='false']:enabled:hover {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+:root[data-ui-theme] .control-segments > button[aria-pressed='true'],
+:root[data-ui-theme] .control-segments > button[aria-pressed='true']:enabled:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 650;
+}
+:root[data-ui-theme] .control-segments > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+:root[data-ui-theme] :is(.workspace-manager .wm-button, .drb .button).danger {
+  background: var(--surface);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+:root[data-ui-theme] :is(.workspace-manager .wm-button, .drb .button).danger:enabled:hover {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+@media (forced-colors: active) {
+  .control-segments > button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 :root[data-ui-theme] .workspace-manager :is(th, .wm-tabs, .wm-detail-head) {
   background: var(--surface-2);
@@ -257,11 +318,6 @@
   outline-color: var(--accent);
 }
 
-:root[data-ui-theme] .workbench-shell .hs-nav .hs-nav-home:not([aria-current='page']) {
-  background: transparent;
-  color: var(--text);
-}
-
 /* Common controls and text follow the same palette as their owning surface. */
 :root[data-ui-theme] :is(.button.primary, .btn-primary, .btn-primary:hover, .brand-symbol) {
   color: var(--accent-ink);
@@ -278,7 +334,7 @@
 }
 :root[data-ui-theme]
   .workspace-manager
-  :is(.wm-big-plus, .wm-card-actions .open, .wm-card-actions .open:hover, .wm-field-list span) {
+  :is(.wm-card-actions .open, .wm-card-actions .open:hover, .wm-field-list span) {
   background: var(--accent-soft);
   color: var(--text);
   border-color: var(--line);
@@ -328,4 +384,118 @@
   background: var(--accent) !important;
   color: var(--accent-ink) !important;
   border-color: var(--accent) !important;
+}
+/* Preserve the data canvas and use material on the surrounding controls. */
+:root[data-ui-theme='glass'] .workbench-home {
+  --hs-toolbar-hover: var(--accent-soft);
+  --hs-tooltip: var(--text);
+}
+:root[data-ui-theme='glass'] .hs-panel[data-panel-group='trend'] {
+  border-top-color: var(--accent);
+}
+:root[data-ui-theme='glass'] .hs-global-search {
+  border-color: var(--input-line);
+  border-radius: 8px;
+  padding-block: 3px;
+}
+:root[data-ui-theme='glass'] .hs-global-search:focus-within {
+  outline-color: var(--focus-ring);
+}
+:root[data-ui-theme='glass'] .hs-global-search input {
+  min-block-size: 25px;
+  border: 0 !important;
+  background-color: transparent !important;
+  outline: none !important;
+}
+:root[data-ui-theme='glass'] :is(.hs-tab-wrap.selected, .hs-period-buttons .hs-button.selected) {
+  color: var(--accent);
+  border-color: var(--material-edge);
+}
+:root[data-ui-theme='glass'] .hs-tab-wrap.selected {
+  box-shadow: inset 0 -2px var(--accent);
+}
+:root[data-ui-theme='glass'] :is(.hs-button, .hs-nav summary):focus-visible {
+  outline-color: var(--focus-ring);
+}
+:root[data-ui-theme='glass'] .hs-kpi.hs-kpi-accent {
+  background: var(--surface-2);
+}
+:root[data-ui-theme='glass'] :is(.hs-icon-action, .hs-period-buttons) {
+  border-radius: 10px;
+}
+:root[data-ui-theme='glass'] .hs-period-buttons .hs-button {
+  border-radius: 7px;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (forced-colors: none) {
+    @media not (prefers-reduced-transparency: reduce) {
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] :is(.app-shell, .workspace-manager) {
+        background:
+          radial-gradient(ellipse at 5% 14%, #a9cbdf 0%, transparent 43%),
+          radial-gradient(ellipse at 83% 0%, #b0e1df 0%, transparent 36%),
+          var(--canvas);
+      }
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] :is(.sidebar, .toolbar),
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] .workspace-manager .wm-tools,
+      :root[data-ui-theme='glass'][data-theme-surface='bi'] #top {
+        background-color: var(--material-fill);
+        background-image: linear-gradient(132deg, #ffffffc4, transparent 54%, #c9e7e764);
+        border-color: var(--material-edge);
+        backdrop-filter: blur(14px) saturate(1.16);
+        box-shadow: inset 0 1px var(--material-shine), var(--material-shadow);
+      }
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] .app-shell .sidebar {
+        height: calc(100% - 14px);
+        margin: 7px 2px 7px 7px;
+        border: 1px solid var(--material-edge);
+        border-radius: 15px;
+        scrollbar-color: var(--input-line) transparent;
+      }
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] .sidebar .hs-nav {
+        scrollbar-color: var(--input-line) transparent;
+      }
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] .app-shell .toolbar {
+        margin: 7px 8px 0 6px;
+        border: 1px solid var(--material-edge);
+        border-radius: 13px;
+      }
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] .hs-tabs {
+        background: #f8fcfce0;
+        border-color: var(--material-edge);
+      }
+      :root[data-ui-theme='glass'][data-theme-surface='shell'] .toolbar :is(.hs-button, .button) {
+        border-radius: 9px;
+      }
+      :root[data-ui-theme='glass'] :is(dialog:not([data-ui-paper]), .choice-menu, .combo-menu) {
+        background-color: var(--material-menu);
+        background-image: linear-gradient(153deg, #ffffffb3, transparent 55%, #e1f2f238);
+        border-color: var(--material-edge);
+        backdrop-filter: blur(20px) saturate(1.12);
+        box-shadow: inset 0 1px var(--material-shine), var(--material-shadow);
+      }
+      :root[data-ui-theme='glass'] dialog:not([data-ui-paper], .choice-menu, .combo-menu)::backdrop {
+        background: #102d3b60;
+      }
+      @supports (appearance: base-select) {
+        :root[data-ui-theme='glass'] select::picker(select) {
+          background-color: var(--material-menu);
+          border-color: var(--material-edge);
+          backdrop-filter: blur(20px) saturate(1.12);
+          box-shadow: inset 0 1px var(--material-shine), var(--material-shadow);
+        }
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-ui-theme] :is(.choice-menu, .combo-menu) {
+    backdrop-filter: none;
+  }
+  @supports (appearance: base-select) {
+    :root[data-ui-theme] select::picker(select) {
+      backdrop-filter: none;
+    }
+  }
 }

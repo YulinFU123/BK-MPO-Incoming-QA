@@ -24,7 +24,7 @@ def decode(bits):
 class BarcodeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        node=os.environ.get('PLATFORM_NODE',r'C:\Users\yulinf\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe')
+        node=os.environ.get('PLATFORM_NODE','node')
         script="""const C=require('./domain/code128'),L=require('./domain/label-layout'),R=require('./desktop/label-render'),P=require('./desktop/label-assets'),W=require('./desktop/label-workbook');
         const samples=['0012','123456','MZ2643071P3.3FWL','AB-0012/xy','A12345678Z','<&0123>','ASCII 32~126'];
         const t={version:2,width:62,height:40,elements:[{id:'qr',type:'qr',x:2,y:2,width:20,height:20},{id:'barcode',type:'barcode',x:2,y:26,width:58,height:8}]};

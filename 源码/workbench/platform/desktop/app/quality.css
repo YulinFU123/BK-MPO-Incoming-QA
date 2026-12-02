@@ -90,7 +90,8 @@
   border-radius: 8px 8px 0 0;
 }
 .quality-check {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   padding: 14px 16px;
   align-items: start;
@@ -99,18 +100,28 @@
   border-top: 1px solid var(--line-soft);
 }
 .quality-check-copy {
-  flex: 1;
   min-width: 0;
 }
 .quality-check-heading {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  justify-content: space-between;
+  gap: 6px 10px;
   flex-wrap: wrap;
 }
 .quality-check-heading strong {
+  flex: 1 1 160px;
   font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.quality-severity {
+  font-size: 12px;
+  font-weight: 600;
+}
+.quality-severity.warning {
+  color: var(--danger);
+}
+.quality-severity.notice {
+  color: var(--warning);
 }
 .quality-count {
   padding: 2px 8px;
@@ -168,6 +179,14 @@
 .quality-locations .button {
   flex: none;
 }
+.quality-check > .button {
+  justify-self: start;
+  align-self: center;
+}
+.quality-page :is(button, summary):focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
 .quality-message {
   padding: 12px 16px;
   border: 1px solid var(--line);
@@ -216,6 +235,7 @@
   .quality-check {
     padding: 12px;
     gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .quality-check > .button {
     font-size: 12px;

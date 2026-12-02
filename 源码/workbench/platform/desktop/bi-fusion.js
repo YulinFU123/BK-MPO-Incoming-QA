@@ -137,6 +137,7 @@ function cleanControls() {
         card.querySelector('.fusion-filter-card')
       )
         continue;
+      const focused = card.contains(document.activeElement) ? document.activeElement : null;
       const details = document.createElement('details'),
         summary = document.createElement('summary'),
         body = document.createElement('div');
@@ -151,6 +152,9 @@ function cleanControls() {
       for (const child of [...card.childNodes]) body.append(child);
       details.append(summary, body);
       card.append(details);
+      // Reparenting controls through a detached wrapper drops native keyboard focus.
+      if (focused && details.open && focused.isConnected && document.activeElement === document.body)
+        focused.focus({ preventScroll: true });
       details.addEventListener('toggle', () => {
         fusionFiltersExpanded = details.open;
         hint.textContent = details.open ? '收起筛选设置' : '展开筛选和周期设置';

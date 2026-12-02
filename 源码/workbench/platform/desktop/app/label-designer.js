@@ -28,7 +28,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
     marqueeBox = null,
     textLayer = null,
     inlineEditor = null,
-    showMeasures = typeof localStorage === 'undefined' || localStorage.getItem('labelShowMeasures') !== '0',
+    showMeasures = typeof localStorage !== 'undefined' && localStorage.getItem('labelShowMeasures') === '1',
     showOutline = typeof localStorage === 'undefined' || localStorage.getItem('labelShowOutline') !== '0';
   const clone = (v) => structuredClone(v),
     round = (n) => Math.round(n * 1000) / 1000,
@@ -69,14 +69,20 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
       $('labelDesignHint').classList.add('error');
     }
   }
-  function view(mode) {
-    flushPending();
+  function syncView(mode) {
     const design = mode === 'design';
     $('labelDesignView').hidden = !design;
     $('labelBatchView').hidden = design;
     $('labelViewDesign').setAttribute('aria-selected', String(design));
     $('labelViewBatch').setAttribute('aria-selected', String(!design));
-    if (design) {
+    $('labelViewDesign').tabIndex = design ? 0 : -1;
+    $('labelViewBatch').tabIndex = design ? -1 : 0;
+  }
+  function view(mode) {
+    flushPending();
+    closeContext();
+    syncView(mode);
+    if (mode === 'design') {
       refresh();
       fit();
     }
@@ -85,9 +91,12 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
   $('labelViewBatch').onclick = () => view('batch');
   for (const id of ['labelViewDesign', 'labelViewBatch'])
     $(id).onkeydown = (e) => {
-      if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
-        const next = e.key === 'ArrowRight' ? 'labelViewBatch' : 'labelViewDesign';
+        const next =
+          e.key === 'Home' ? 'labelViewDesign' :
+          e.key === 'End' ? 'labelViewBatch' :
+          id === 'labelViewDesign' ? 'labelViewBatch' : 'labelViewDesign';
         $(next).click();
         $(next).focus();
       }
@@ -593,8 +602,6 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
       selected = working.template.elements.find((e) => e.type === 'qr')?.id || 'border';
     $('designElement').value = selected;
     $('designMode').value = c.composition;
-    // 外框参数属于整张标签，常驻显示，不必先选中"外框"才能调线宽
-    $('designBorderPanel').hidden = false;
     $('designElementPanel').hidden = selected === 'border';
     $('labelAutoControls').hidden = c.composition === 'custom';
     for (const [key, id] of Object.entries({
@@ -655,6 +662,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
           raiseBtn.className = 'design-object-action';
           raiseBtn.textContent = '↑';
           raiseBtn.title = '上移一层';
+          raiseBtn.setAttribute('aria-label', label.textContent + '，上移一层');
           raiseBtn.disabled = layer >= working.template.elements.length;
           raiseBtn.onclick = (event) => {
             event.stopPropagation();
@@ -668,6 +676,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
           lowerBtn.className = 'design-object-action';
           lowerBtn.textContent = '↓';
           lowerBtn.title = '下移一层';
+          lowerBtn.setAttribute('aria-label', label.textContent + '，下移一层');
           lowerBtn.disabled = layer <= 1;
           lowerBtn.onclick = (event) => {
             event.stopPropagation();
@@ -716,10 +725,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
         $('designValign').value = e.valign;
         $('designFontFamily').value = e.fontFamily;
         $('designTextColor').value = e.color;
-        const weightOf = (item) => item.fontWeight ?? (item.bold ? 700 : 400);
-        $('designFontWeight').value = weightOf(e);
-        $('designBold').checked = weightOf(e) >= 600;
-        $('designBold').indeterminate = texts.some((item) => weightOf(item) >= 600 !== weightOf(e) >= 600);
+        $('designFontWeight').value = e.fontWeight ?? (e.bold ? 700 : 400);
         for (const [key, id] of Object.entries({
           fontSize: 'designFont',
           fontFamily: 'designFontFamily',
@@ -767,10 +773,9 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
       $('designNext').disabled = working.example || index === working.plan.positions.length - 1;
       $('labelDesignHint').classList.remove('error');
       $('labelDesignHint').textContent =
-        (working.c.composition === 'custom'
-          ? '自定义模板将用于所有编号；可逐条查看内容适配。'
-          : '自动适配。拖动元素或修改位置后会转为自定义模板。') +
-        ' 单击文字即可直接在那行字上打字。';
+        working.c.composition === 'custom'
+          ? '自定义版式将套用到整批标签。'
+          : '拖动对象或修改位置后会切换到自定义版式。';
       if (working.template.elements.some((e) => e.type === 'barcode'))
         $('labelDesignHint').textContent +=
           ' 条形码与当前编号同步，宽度含两侧静区；可分别调整宽高。 ' +
@@ -1049,7 +1054,9 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
   $('designElement').onchange = () => {
     const next = $('designElement').value;
     flushPending();
+    if (!working) return;
     choose(next === 'border' ? [] : geometry.expand(working.template, next));
+    if (next === 'border') $('designBorderPanel').open = true;
     properties();
     outline();
   };
@@ -1094,32 +1101,16 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
     color: 'designTextColor',
   }))
     bindProperty(id, key);
-  // 字重可自由填 100–900；"加粗"复选框作为快捷开关，两者保持同步
   const weightValue = () => clamp(Number($('designFontWeight').value) || 400, 100, 900);
-  const syncBold = () => {
-    $('designBold').checked = weightValue() >= 600;
-    $('designBold').indeterminate = false;
-  };
   $('designFontWeight').oninput = () => {
-    syncBold();
     queueProperty(selected, { fontWeight: weightValue(), bold: weightValue() >= 600 });
   };
-  $('designFontWeight').onchange = () => {
-    syncBold();
-    flushPending();
-  };
+  $('designFontWeight').onchange = flushPending;
   $('designFontWeight').onkeydown = (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      syncBold();
       flushPending();
     }
-  };
-  $('designBold').onchange = () => {
-    const w = $('designBold').checked ? 700 : 400;
-    $('designFontWeight').value = w;
-    cancelPending();
-    editElement({ fontWeight: w, bold: w >= 600 });
   };
   bindProperty('designFont', 'fontSize', 'element', true);
   bindProperty('designLineWidth', 'strokeWidth', 'element', true);
@@ -1215,11 +1206,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
     choose([]);
     commit({ ...working.c, composition: 'custom', template: t });
     if (deletingQr && !t.elements.some((e) => e.type === 'qr'))
-      feedback('二维码已删除；该标签将无法扫码追溯，如需恢复可撤销或重新添加二维码。');
-  };
-  $('designReset').onclick = () => {
-    flushPending();
-    if (working) commit({ ...working.c, composition: 'auto' });
+      feedback('二维码已删除。可用「撤销」恢复，或在版式模式中选择「自动适配」。');
   };
   $('designUndo').onclick = () => {
     flushPending();
@@ -1531,7 +1518,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
   });
   canvas.addEventListener('contextmenu', (event) => {
     event.preventDefault();
-    if (event.ctrlKey || drag) return;
+    if (!working || event.ctrlKey || drag) return;
     closeContext();
     const hit = event.target.closest('[data-design-id]')?.dataset.designId;
     if (hit && !selectionIds().includes(hit)) choose(geometry.expand(working.template, hit));
@@ -1948,6 +1935,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
     }
   });
   canvas.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229 || event.target !== canvas) return;
     if (event.code === 'Space' && !event.repeat) {
       panSpace = true;
       canvas.classList.add('pan-ready');
@@ -2079,10 +2067,7 @@ window.createLabelDesigner = ({ getConfig, setConfig, getSource, onChange }) => 
       $('designText').value = '';
       $('designElement').replaceChildren(new Option('外框', 'border'));
       historyButtons();
-      $('labelDesignView').hidden = false;
-      $('labelBatchView').hidden = true;
-      $('labelViewDesign').setAttribute('aria-selected', 'true');
-      $('labelViewBatch').setAttribute('aria-selected', 'false');
+      syncView('design');
     },
   });
 };

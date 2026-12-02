@@ -32,7 +32,10 @@ PAGES.schemes = el => {
   const g = list[S.sel.scheme];
   const left = h('div', { class: 'list' }, h('div', { style: { padding: '6px 6px 10px' } }, h('button', { class: 'btn pri', style: { width: '100%' }, onclick: () => { list.push({ enabled: true, name: '新方案' + (list.length + 1), procs: [], excl: [], prod: [], shift: [], emp_in: [], emp_out: [], def_in: [], def_out: [], conds: [], range: '', pie: false, note: '' }); S.sel.scheme = list.length - 1; touch(); render(); } }, '+ 新建方案')),
     list.map((s, i) => h('div', { class: 'item' + (i === S.sel.scheme ? ' on' : '') + (s.enabled === false ? ' off' : ''), onclick: () => { S.sel.scheme = i; render(); } },
-      toggle(s.enabled !== false, v => { s.enabled = v; touch(); render(); }, true), h('div', {}, h('div', { class: 'nm' }, s.name || '（未命名）'), h('div', { class: 'ds' }, schemeDesc(s))))));
+      toggle(s.enabled !== false, v => { s.enabled = v; touch(); render(); }, true, '启用方案 ' + (s.name || '未命名')),
+      h('div', {}, h('button', { type: 'button', class: 'nm scheme-select', 'aria-pressed': String(i === S.sel.scheme),
+        onclick: event => { event.stopPropagation(); S.sel.scheme = i; render(); document.querySelector('.scheme-select[aria-pressed="true"]')?.focus(); }
+      }, s.name || '（未命名）'), h('div', { class: 'ds' }, schemeDesc(s))))));
   const right = h('div', {});
   if (!g) right.append(empty('还没有方案，点左侧“新建方案”'));
   else {
@@ -44,7 +47,7 @@ PAGES.schemes = el => {
       h('button', { class: 'btn sm danger', onclick: () => { if (confirm(`删除方案【${g.name}】？`)) { list.splice(S.sel.scheme, 1); touch(); render(); } } }, '删除')),
       h('div', { class: 'g3' }, field('方案名称（= 输出的 Sheet 名）', inp(g.name, v => { const old = g.name; g.name = v; S.cfg.charts.forEach(c => { if (c.scheme === old) c.scheme = v; }); ['看板方案', '月度风险方案'].forEach(k => { if (P_()[k] === old) P_()[k] = v; }); touch(); drawNav(); }, { maxlength: 31 })),
         field('日期范围', sel(S.meta.ranges, g.range || '', v => { g.range = v; chg(); }, { blank: '沿用“方案分析表范围”' })),
-        field('工序占比饼图', h('div', { class: 'gap', style: { paddingTop: '6px' } }, toggle(!!g.pie, v => { g.pie = v; touch(); }), h('span', { class: 'hint' }, '多工序合并表建议开启')))),
+        field('工序占比饼图', h('div', { class: 'gap', style: { paddingTop: '6px' } }, toggle(!!g.pie, v => { g.pie = v; touch(); }, false, '工序占比饼图'), h('span', { class: 'hint' }, '多工序合并表建议开启')))),
       h('div', { class: 'mt' }, field('备注', inp(g.note || '', v => { g.note = v; touch(); })))));
     right.append(card('筛选条件', '不选 = 不限制；各条件之间是“并且”', null,
       field(`工序（${g.procs.length ? '已选 ' + g.procs.length : '全部'}）`, h('div', {}, mk(procOpts, g.procs), h('div', { class: 'gap mt' },
@@ -62,12 +65,22 @@ PAGES.schemes = el => {
       h('hr', { class: 's' }),
       field('额外排除站点关键字', tags(g.excl, chg, '如：返修'), '责任站点包含这些字的剔除（仅对本方案）'),
       h('div', { class: 'mt' }, h('label', { class: 'f' }, '附加条件（任意原表列）'),
-        g.conds.map((c, i) => h('div', { class: 'gap', style: { flexWrap: 'nowrap', marginBottom: '6px' } },
+        g.conds.map((c, i) => h('div', { class: 'gap scheme-condition' },
           h('div', { style: { width: '210px' } }, sel(((sc.columns || []).map(x => x.name)), c.col, v => { c.col = v; chg(); }, { blank: '选择列' })),
           h('div', { style: { width: '100px' } }, sel(['属于', '不属于', '包含'], c.op, v => { c.op = v; chg(); })),
           h('div', { style: { flex: 1 } }, tags(c.vals || (c.vals = []), chg, '值，回车添加')),
-          h('button', { class: 'btn sm ghost danger', onclick: () => { g.conds.splice(i, 1); chg(); render(); } }, '×'))),
-        h('button', { class: 'btn sm', onclick: () => { g.conds.push({ col: '', op: '属于', vals: [] }); render(); } }, '+ 添加条件'))));
+          h('button', { type: 'button', class: 'btn sm ghost danger scheme-remove-condition',
+            title: '移除第 ' + (i + 1) + ' 个条件' + (c.col ? '（' + c.col + '）' : ''),
+            'aria-label': '移除第 ' + (i + 1) + ' 个条件' + (c.col ? '（' + c.col + '）' : ''),
+            onclick: () => {
+              g.conds.splice(i, 1); chg(); render();
+              const remaining = document.querySelectorAll('.scheme-remove-condition');
+              (remaining[Math.min(i, remaining.length - 1)] || $('.scheme-add-condition'))?.focus();
+            } }, '移除'))),
+        h('button', { type: 'button', class: 'btn sm scheme-add-condition', onclick: () => {
+          g.conds.push({ col: '', op: '属于', vals: [] }); render();
+          document.querySelector('.scheme-condition:last-of-type select')?.focus();
+        } }, '+ 添加条件'))));
     right.append(card('实时预览', '按当前条件从历史数据里筛一遍', null, h('div', { id: 'prevbox' })));
     setTimeout(() => schemePreview(g), 0);
   }
@@ -102,16 +115,23 @@ PAGES.people = el => {
     top.length ? h('div', { class: 'mt' }, h('label', { class: 'f' }, '从数据里挑人（按不良 pcs 排序，点击加入输入框）'), h('div', { class: 'chips' }, top.map(x => h('span', { class: 'chip' + (have.has(x.v) ? ' on' : ''), onclick: () => { if (!ta.value.includes(x.v)) { ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + x.v; st.pending = ta.value; } } }, x.v, h('small', {}, fmt(x.n)))))) : null));
 
   const groups = peopleGroups();
+  function groupFilter(name, count) {
+    const active = st.grp === name;
+    return h('button', { type: 'button', class: 'chip people-group' + (active ? ' on' : ''),
+      'aria-pressed': String(active), onclick: () => {
+        st.grp = name; render(); document.querySelector('.people-group[aria-pressed="true"]')?.focus();
+      } }, name || '全部', h('small', {}, count));
+  }
   let rows = ppl.map((p, i) => ({ p, i })).filter(({ p }) => (!st.grp || (p.groups || []).includes(st.grp)) && (!st.q || p.name.includes(st.q)));
   const shown = rows.slice(0, 200);
   el.append(card(`名单（${ppl.length} 人）`, groups.length ? `${groups.length} 个人员组` : '', h('div', { class: 'gap' },
     h('input', { type: 'text', placeholder: '搜索姓名', style: { width: '160px' }, value: st.q, oninput: e => { st.q = e.target.value; render(); setTimeout(() => { const i = $('input[placeholder=搜索姓名]'); if (i) { i.focus(); i.setSelectionRange(99, 99); } }, 0); } }),
     h('button', { class: 'btn sm danger', onclick: () => { if (!st.sel.size) return toast('先勾选要删除的人员'); if (confirm(`删除选中的 ${st.sel.size} 人？`)) { S.cfg.people = ppl.filter((_, i) => !st.sel.has(i)); st.sel.clear(); touch(); render(); } } }, '删除选中')),
-    h('div', { class: 'chips', style: { marginBottom: '10px' } }, h('span', { class: 'chip' + (!st.grp ? ' on' : ''), onclick: () => { st.grp = ''; render(); } }, '全部', h('small', {}, ppl.length)),
-      groups.map(g => h('span', { class: 'chip' + (st.grp === g ? ' on' : ''), onclick: () => { st.grp = g; render(); } }, g, h('small', {}, ppl.filter(p => (p.groups || []).includes(g)).length)))),
+    h('div', { class: 'chips', style: { marginBottom: '10px' } }, groupFilter('', ppl.length),
+      groups.map(g => groupFilter(g, ppl.filter(p => (p.groups || []).includes(g)).length))),
     ppl.length ? h('div', { class: 'scroll' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, [h('th', { style: { width: '34px' } }, h('input', { type: 'checkbox', onchange: e => { shown.forEach(({ i }) => e.target.checked ? st.sel.add(i) : st.sel.delete(i)); render(); } })), '启用', '姓名', '人员组（回车添加）', '在数据中'].map(x => typeof x === 'string' ? h('th', {}, x) : x))),
       h('tbody', {}, shown.map(({ p, i }) => h('tr', {}, h('td', {}, h('input', { type: 'checkbox', checked: st.sel.has(i), onchange: e => e.target.checked ? st.sel.add(i) : st.sel.delete(i) })),
-        h('td', {}, toggle(p.enabled !== false, v => { p.enabled = v; touch(); }, true)), h('td', {}, h('b', {}, p.name)),
+        h('td', {}, toggle(p.enabled !== false, v => { p.enabled = v; touch(); }, true, '启用人员 ' + p.name)), h('td', {}, h('b', {}, p.name)),
         h('td', { style: { minWidth: '280px' } }, tags(p.groups || (p.groups = []), () => touch(), '+ 组', { id: 'groups', list: groups })),
         h('td', {}, (sc.employees || []).some(x => x.v === p.name) ? h('span', { class: 'pill ok' }, '✓') : h('span', { class: 'pill warn' }, '数据中没有'))))))) : empty('名单为空：在上方粘贴姓名并填写人员组'),
     rows.length > 200 ? h('div', { class: 'hint' }, `仅显示前 200 条，共 ${rows.length} 条（用搜索或分组缩小范围）`) : null));
@@ -143,9 +163,9 @@ PAGES.defects = el => {
       h('button', { class: 'btn sm ghost', onclick: () => { shown.forEach(c => st.sel.add(c)); render(); } }, '选中本页'), h('button', { class: 'btn sm ghost', onclick: () => { st.sel.clear(); render(); } }, '清除选择')),
     h('div', { class: 'scroll mt', style: { maxHeight: '540px' } }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['', '统计', '不良代码', '数量', '标准不良项目', '产品拆分', '不良组（回车添加）'].map(x => h('th', {}, x)))),
       h('tbody', {}, shown.map(c => { const d = D[c]; return h('tr', { style: d.stat === false ? { opacity: .5 } : null },
-        h('td', {}, h('input', { type: 'checkbox', checked: st.sel.has(c), onchange: e => e.target.checked ? st.sel.add(c) : st.sel.delete(c) })), h('td', {}, toggle(d.stat !== false, v => { d.stat = v; touch(); render(); }, true)),
+        h('td', {}, h('input', { type: 'checkbox', checked: st.sel.has(c), onchange: e => e.target.checked ? st.sel.add(c) : st.sel.delete(c) })), h('td', {}, toggle(d.stat !== false, v => { d.stat = v; touch(); render(); }, true, '参与统计 ' + c)),
         h('td', {}, h('b', {}, c), d.new ? h('span', { class: 'pill blue', style: { marginLeft: '6px' } }, '新增') : null), h('td', { class: 'num' }, fmt(cnt[c] || 0)),
         h('td', { style: { width: '190px' } }, h('input', { type: 'text', list: 'dl_it', value: d.item || '', oninput: e => { d.item = e.target.value; touch(); } })),
-        h('td', {}, toggle(d.split !== false, v => { d.split = v; touch(); }, true)), h('td', { style: { minWidth: '260px' } }, tags(d.groups || (d.groups = []), () => touch(), '+ 组', { id: 'dg' + c.length, list: defectGroups() }))); })))),
+        h('td', {}, toggle(d.split !== false, v => { d.split = v; touch(); }, true, '独立分表 ' + c)), h('td', { style: { minWidth: '260px' } }, tags(d.groups || (d.groups = []), () => touch(), '+ 组', { id: 'dg' + c.length, list: defectGroups() }))); })))),
     pages > 1 ? h('div', { class: 'gap mt' }, h('button', { class: 'btn sm', disabled: st.page === 0, onclick: () => { st.page--; render(); } }, '‹ 上一页'), h('span', { class: 'hint' }, `第 ${st.page + 1} / ${pages} 页（共 ${rows.length} 条）`), h('button', { class: 'btn sm', disabled: st.page >= pages - 1, onclick: () => { st.page++; render(); } }, '下一页 ›')) : null));
 };

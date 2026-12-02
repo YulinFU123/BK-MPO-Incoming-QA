@@ -4,6 +4,9 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     C = window.AnalysisCalendar,
     A = window.A4Report;
   const ADDRESS = { scope: 'module', module: 'analysis-studio' },
+    REPORT_SCOPE = { scope: 'module', module: 'analysis-report-scope' },
+    REPORT_PRODUCTION = { scope: 'module', module: 'analysis-report-production' },
+    REPORT_CHARTS = { scope: 'module', module: 'analysis-report-charts' },
     DRAFT = { scope: 'draft', module: 'analysis-source' },
     CALENDAR = { scope: 'module', module: 'analysis-calendar' },
     CALENDAR_DRAFT = { scope: 'draft', module: 'analysis-calendar' };
@@ -24,6 +27,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     const n = el('label', label, 'lab-field'),
       input = el('input');
     input.type = type;
+    input.setAttribute('aria-label', label);
     input.value = value;
     input.onchange = () =>
       Promise.resolve(fn(type === 'number' ? Number(input.value) : input.value)).catch(fail);
@@ -33,6 +37,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
   const select = (label, options, value, fn) => {
     const n = el('label', label, 'lab-field'),
       input = el('select');
+    input.setAttribute('aria-label', label);
     options.forEach(([id, text]) => input.add(new Option(text, id)));
     input.value = value;
     input.onchange = () => Promise.resolve(fn(input.value)).catch(fail);
@@ -60,6 +65,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     ['line', '折线图'],
   ];
   const periods = { day: '每日', week: '每周', month: '每月' };
+  const usualExportLabel = () => '导出常用工序' + ({ day: '日报', week: '周报', month: '月报' }[period()]);
   const operatorLabels = {
     in: '属于所选值',
     notIn: '排除所选值',
@@ -67,6 +73,8 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     notEquals: '不等于',
     contains: '包含文字',
     notContains: '不包含文字',
+    containsAny: '包含任一关键词',
+    notContainsAny: '排除任一关键词',
     startsWith: '开头是',
     endsWith: '结尾是',
     gte: '大于或等于',
@@ -75,83 +83,193 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     empty: '为空',
     notEmpty: '不为空',
   };
-  const textOperators = ['contains', 'notContains', 'startsWith', 'endsWith'];
+  const manyWords = { containsAny: 'contains', notContainsAny: 'notContains' };
+  const textOperators = ['contains', 'notContains', 'startsWith', 'endsWith', ...Object.keys(manyWords)];
+  const keywordSeparators = /[、,，;；\r\n]+/;
+  const splitKeywords = (text) => [...new Set(text.split(keywordSeparators).map((w) => w.trim()).filter(Boolean))];
   const listOperators = ['in', 'notIn'];
-  const importGuide = {
-    source: ['选择不良数据源', '点「添加BI文件夹」，或选左侧已经配置的不良数据源。'],
-    folder: ['选择文件夹', '选择存放 Excel 或 CSV 的文件夹，也可粘贴文件夹路径。'],
-    inspect: ['识别表头', '点「识别最新文件表头」。若要选其他文件，先扫描，再点文件行的「查看表头」。'],
-    columns: ['勾选导入列', '在高亮区域勾选要导入的列，取消不需要的列，然后核对字段。'],
-    mapping: ['确认字段映射', '核对日期、数量和不良项对应的列，勾选核对项，再点「确认映射并保存来源」。'],
-    scan: ['扫描文件', '点「扫描文件」，找到文件后进入下一步。'],
-    import: ['导入文件', '点导入按钮。文件有问题时，在结果行处理并重试。'],
-    analysis: ['查看导入结果', '进入「分析与筛选」，确认来源和日期，查看查询结果。'],
-    filter: ['筛选不良', '点「添加筛选」，选择字段和值，再点「应用筛选」。'],
-    export: ['选择导出方式', '点「加入当前图表到报告」，或用可用的「按原表导出 Excel」。'],
-    report: ['打开横向A4报告', '点顶部的「横向A4报告」，查看加入的图表。'],
-    preview: ['预览报告', '点「预览横向A4」，核对图表、筛选条件和页数。'],
-    saveReport: ['保存报告', '选择 Excel、PDF 或图片，并在保存窗口选择文件位置。'],
+  const guideSteps = {
+    sourceTab: ['打开数据源', '点击箭头指向的「数据源与导入」。'],
+    source: ['选择不良数据源', '添加文件夹，也可以选左侧已绑定的不良数据源。'],
+    folder: ['选择文件夹', '选择存放 Excel 或 CSV 的文件夹，也可在路径框粘贴目录。'],
+    inspect: ['识别表头', '点击「识别最新文件表头」。需要检查某份文件时，可先扫描再查看该文件的表头。'],
+    columns: ['核对导入列', '勾选要导入的列，核对日期、工序、不良项和责任人。调整完毕后勾选下方的核对项。'],
+    mapping: ['保存字段映射', '检查所选字段和日期口径后，点击「确认映射并保存来源」。'],
+    scan: ['扫描文件', '点击「扫描文件」。找到文件后，光标会指向实际导入按钮。'],
+    import: ['导入文件', '点击导入按钮。若有失败文件，先根据提示处理，再重试该文件。'],
+    analysis: ['打开分析', '点击「分析与筛选」。'],
+    analysisSource: ['选择刚导入的数据源', '在「分析来源」中选刚导入的数据源，再核对日期。'],
+    dates: ['查询日期', '在「筛选条件」中选定业务日期，再点「查询」。需要查看所有已导入日期时，选择「全部」。'],
+    process: ['筛选责任工序', '打开责任工序筛选，勾选所有要纳入的工序，例如剪线、装管、并带和剥线，然后应用。'],
+    reason: ['筛选判定原因', '打开判定原因筛选，勾选要统计的不良，例如并纤反和装管反，然后应用。'],
+    staffAnalysis: ['打开责任人分析', '核对筛选结果，点击箭头所指的「责任人分析」。'],
+    staffOwner: ['选择责任人', '点击排名中的责任人，查看所选范围内的占比趋势。'],
+    staffPoint: ['查看不良详情', '点击有数据的折线节点，查看该人这一天的具体不良记录。'],
+    staffDone: ['已打开不良明细', '可继续切换责任人或查看其他日期。'],
+    historyYesterday: ['1. 选择日期', '点周期旁的上一期按钮。每日显示上一日，每周显示上一周，每月显示上一月。'],
+    historyCompare: ['4. 打开历史对比', '点「分项历史对比」。这里沿用你选好的工序和不良项。'],
+    historyPeriod: ['5. 选一个时间对比', '点「较前一天」先看一天。也可以点「较上周同期」或「较上月同期」，表上会显示两段实际日期。'],
+    historyDimension: ['6. 选你想看什么', '点「责任人」看谁的数量变了。点「责任工序」看哪道工序，点「不良项」看哪种不良变化最大。'],
+    historyGroup: ['7. 看是哪种不良变了', '点一行中的名称，就能看到具体判定原因和两期数量。红色「增加」表示比上期多。'],
+    historyExport: ['8. 导出对比 Excel', '点「导出对比 Excel」并选择保存位置。一个文件里会有三种时段、三类汇总，沿用刚才应用的筛选。在 Excel 点判定原因可以跳到对应明细。'],
+    historyExported: ['对比 Excel 已保存', '打开工作簿，在「分项历史对比」点击判定原因，可跳到该项实际纳入统计的记录。'],
+    historyNoMatches: ['这次没有符合的记录', '可以先清空搜索，或者打开「筛选条件」少选几个条件，再查一次。两段日期的导入情况写在上方。'],
+    templateSettings: ['打开每日导表配置', '点击箭头指向的配置，选择本数据源要使用的目标模板。'],
+    templateFile: ['绑定目标模板', '点击实际的模板选择按钮。校验通过后可重复使用该文件。'],
+    templateReady: ['模板已绑定', '点击「完成配置」，返回当前筛选结果。'],
+    filterReview: ['核对并导出', '核对命中的记录，然后按箭头打开实际导出入口。'],
+    export: ['编排当前图表', '打开「报表与导出」，点击「加入当前图表到报告」。'],
+    report: ['打开横向 A4 报告', '点击顶部的「横向 A4 报告」，查看加入的图表。'],
+    preview: ['预览报告', '点击「预览横向A4」，核对图表、筛选条件和页数。'],
+    saveReport: ['保存报告', '打开「导出报告」，再选择 Excel、PDF 或图片。'],
     complete: ['已完成', '导出文件已保存。'],
-    filterRange: ['第 1 步 / 4 · 确定日期', '选择日期后点「查询」。要查整份文件，可以点「用全部日期查询」。'],
-    filterOpen: ['第 2 步 / 4 · 打开筛选', '点箭头指向的按钮，在弹窗里搜索要找的不良。'],
-    filterReview: ['第 4 步 / 4 · 核对并导出', '核对命中的条数，然后保存 Excel。'],
-    templateSource: ['第 1 步 / 5 · 确认分析来源', '选择已导入的异常品数据，再点「继续核对日期」。'],
-    templateRange: ['第 2 步 / 5 · 查询日期', '设定时间范围后点「查询」。练习时可点「用全部日期查询」。'],
-    templateFilter: ['第 3 步 / 5 · 筛选不良', '跟着光标打开列筛选，搜索并勾选要导出的项目。'],
-    templatePick: ['第 4 步 / 5 · 选择并校验模板', '选择「异常品查询 (11) 1_055311.xlsx」。模板应包含 container、总表和五张分类表。'],
-    templateSave: ['第 5 步 / 5 · 保存目标报表', '模板已通过校验。点击「保存目标 Excel」，另存到新的文件名。'],
-    templateDone: ['教程完成', '已生成目标报表。'],
   };
   let guideStep = null;
-  let templateGuide = null;
-  let guideTargets = [];
+  let guideMode = null;
+  let guideOutput = null;
+  let guideTarget = null;
+  let guideHintNode = null;
   let revealGuideTarget = false;
+
+  function pointGuide(node) {
+    if (guideTarget === node) return;
+    guideTarget?.removeAttribute('data-guide-cursor');
+    guideTarget = node;
+    guideTarget?.setAttribute('data-guide-cursor', '');
+  }
+
   function setGuideStep(step) {
-    if (!step) templateGuide = null;
     if (guideStep === step) return;
     guideStep = step;
+    if (!step) {
+      guideMode = null;
+      guideOutput = null;
+    }
+    pointGuide(null);
     revealGuideTarget = Boolean(step);
   }
+
   function advanceGuide(from, to) {
     if (guideStep === from) setGuideStep(to);
   }
+
   function guideSourceStep() {
     if (draft?.kind !== 'defects') return 'source';
+    if (draft.confirmed && draft.folder.trim()) return 'scan';
     return draft.folder.trim() ? 'inspect' : 'folder';
   }
+
   function markGuide(node, step) {
-    if (guideStep === step) {
-      node.setAttribute('data-import-guide-target', step);
-      if (templateGuide) node.setAttribute('data-template-guide-cursor', '');
-      else if (step.startsWith('filter') && step !== 'filter')
-        node.setAttribute('data-analysis-guide-pointer', '');
-      guideTargets.push(node);
+    if (guideStep === step && !guideTarget) {
+      pointGuide(node);
     }
     return node;
   }
+
+  function markGuideDisclosure(section, step, control) {
+    if (guideStep !== step || !control) return;
+    const summary = section.children[0];
+    markGuide(section.open ? control : summary, step);
+    const toggle = section.ontoggle;
+    section.ontoggle = () => {
+      toggle();
+      if (guideStep === step && section.isConnected)
+        pointGuide(section.open ? control : summary);
+    };
+  }
+
   function filterGuideColumn() {
     const current = source();
-    if (current?.sheet?.trim().toLowerCase() !== 'container') return null;
-    return current.columns.find((column) => column.label === '判定原因') || null;
+    if (!current) return null;
+    const bound = M.dailyReport(config, current.id).reasonColumn;
+    return current.columns.find((column) => column.id === bound) ||
+      current.columns.find((column) => column.label.trim() === '判定原因') || null;
   }
-  function startFilterGuide() {
-    if (!ready || busy || !unlocked() || !source()) return;
-    templateGuide = null;
-    setGuideStep('filterRange');
-    render();
+
+  function filterColumn(field, current = source()) {
+    // A derived shift is a separate facet from the unprocessed Excel column.
+    if (field === 'shift' && calendar.sources[current.id]?.mode === 'check-time') return field;
+    return current.mapping[field] || field;
   }
-  function startTemplateGuide() {
+  function guideFilterColumns(current) {
+    return {
+      process: current.columns.find((column) => column.label.trim() === '责任工序')?.id || current.mapping.process,
+      reason: filterGuideColumn()?.id || current.mapping.defect,
+    };
+  }
+  function quickFilterFields(current, query = view()) {
+    const configured = config.quickFilterFields || {};
+    const fields = Object.hasOwn(configured, current.id)
+      ? configured[current.id]
+      : [...Object.values(guideFilterColumns(current)), ...query.filters.map((rule) => filterColumn(rule.field, current))];
+    const available = new Set(M.analysisColumns(current).map((column) => column.id));
+    return [...new Set(fields)].filter((field) => available.has(field));
+  }
+  function saveQuickFilterFields(sourceId, fields) {
+    config.quickFilterFields = { ...config.quickFilterFields, [sourceId]: fields };
+    save();
+  }
+  function editQuickFilterFields(invoker) {
+    const current = source();
+    const originals = quickFilterFields(current);
+    const selected = new Set(originals);
+    const dialog = el('dialog', undefined, 'lab-dialog lab-filter-dialog lab-pin-dialog');
+    const title = el('h3', '常用筛选表头');
+    const hint = el('p', '勾选要留在筛选栏的表头。', 'lab-muted');
+    title.id = 'labPinTitle';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const search = el('input');
+    search.type = 'search';
+    search.placeholder = '搜索表头';
+    search.setAttribute('aria-label', '搜索表头');
+    const list = el('div', undefined, 'lab-facet-list lab-pin-list');
+    const foot = el('div', undefined, 'lab-toolbar lab-filter-footer');
+    const saveFields = btn('保存表头', () => run(async () => {
+      if (source()?.id !== current.id) throw Error('数据源已切换，请重新打开表头设置。');
+      const fields = [...selected];
+      saveQuickFilterFields(current.id, fields);
+      await client.flush();
+      dialog.close();
+      render();
+      const added = fields.find((id) => !originals.includes(id));
+      const focus = added && root().querySelector?.('[data-filter-field="' + added + '"]');
+      (focus || root().querySelector?.('[data-filter-pin-settings]'))?.focus();
+    }, ''), true);
+    const renderItems = () => {
+      const key = search.value.trim().toLocaleLowerCase();
+      const items = M.analysisColumns(current).filter((column) => column.label.toLocaleLowerCase().includes(key));
+      list.replaceChildren(...items.map((column) => check(column.label, selected.has(column.id), (checked) => {
+        if (checked) selected.add(column.id);
+        else selected.delete(column.id);
+      })));
+      if (!items.length) list.append(el('p', '没有匹配的表头。', 'lab-muted'));
+    };
+    search.oninput = renderItems;
+    foot.append(btn('取消', () => dialog.close()), saveFields);
+    dialog.append(title, hint, search, list, foot);
+    dialog.onclose = () => {
+      dialog.remove();
+      if (invoker.isConnected) invoker.focus();
+    };
+    root().append(dialog);
+    dialog.showModal();
+    renderItems();
+    search.focus();
+  }
+
+  function startGuide(mode) {
     if (!ready || busy || !unlocked()) return;
-    templateGuide = { selected: null, exported: null };
-    if (!source()) {
-      setGuideStep(guideSourceStep());
-      if (config.tab !== 'sources') return switchTab('sources');
-    } else {
-      setGuideStep('templateSource');
-      if (!M.periods.includes(config.tab)) return switchTab(lastAnalysisPeriod);
-    }
+    guideMode = mode;
+    guideOutput = null;
+    if (mode === 'history') history.reset();
+    if (mode !== 'import' && source())
+      setGuideStep(M.periods.includes(config.tab) ? (mode === 'history' ? 'historyYesterday' : 'dates') : 'analysis');
+    else
+      setGuideStep(config.tab === 'sources' ? guideSourceStep() : 'sourceTab');
+    revealGuideTarget = true;
     render();
   }
+
   async function rememberReportTemplate(sourceId, picked) {
     if (!picked.templatePath) throw Error('模板路径未返回，请重新选择。');
     config.dailyReports[sourceId] = {
@@ -162,139 +280,86 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     save();
     await flush();
   }
-  function chooseGuideTemplate() {
-    return run(async (token) => {
-      const selected = await call('chooseOriginalTemplate');
-      if (token !== epoch || guideStep !== 'templatePick') return;
-      if (selected.cancelled) {
-        notice('已取消选择，仍可重新选择目标模板。');
-        return;
-      }
-      if (selected.layoutOnly === true) {
-        await rememberReportTemplate(result.sourceId, selected);
-        if (token !== epoch || guideStep !== 'templatePick') return;
-      }
-      templateGuide.selected = selected;
-      setGuideStep('templateSave');
-      render();
-      notice(selected.layoutOnly === true ? '已保存参考报表，启用按判定原因分表。' : '目标模板已校验。');
-    }, '正在校验模板…');
+
+  function renderGuideText(text) {
+    const [title, instruction] = guideSteps[guideStep];
+    let message = guideStep === 'filterReview' && result?.recordCount > 0
+      ? `命中 ${fmt(result.recordCount)} 条。${instruction}`
+      : instruction;
+    let heading = title;
+    if (guideMode === 'history' && ['process', 'reason'].includes(guideStep)) {
+      const process = guideStep === 'process';
+      heading = process ? '2. 选责任工序' : '3. 选判定原因';
+      const count = result ? `当前查到 ${fmt(result.recordCount)} 条。` : '';
+      message = count + (process
+        ? '点「筛选条件」，再点「责任工序」。勾选装管、剪线等工序后点「应用筛选」，下方就只显示这些工序。'
+        : '点「判定原因」，勾选装管反、并纤反等不良，再点「应用筛选」，结果只留下前面工序中这些不良。');
+    }
+    if (guideStep === 'historyYesterday' && result?.query?.range === M.calendarRange(period(), true) && !result.coverage?.days)
+      message = '这期没有已导入的数据。可先导入对应明细，或点「用最新数据练习」。';
+    text.replaceChildren(el('strong', heading), el('p', message));
+    if (guideOutput)
+      text.append(el('p', `${guideOutput.fileName} · ${fmt(guideOutput.recordCount)} 条`));
   }
-  function locateGuide() {
-    guideTargets[0]?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
-  }
+
   function renderImportGuide() {
-    const [title, instruction] = importGuide[guideStep];
     const panel = el('aside', undefined, 'lab-live-guide');
-    const filtering = ['filterRange', 'filterOpen', 'filterReview'].includes(guideStep);
-    panel.setAttribute('aria-label', templateGuide ? '异常品模板导出教程' : filtering ? '筛选导出引导' : '导入实操引导');
-    const text = el('div');
-    const status = el('p', guideStep === 'filterReview'
-      ? '命中 ' + fmt(result?.recordCount || 0) + ' 条。点击箭头所指的按钮，保存当前筛选。'
-      : instruction);
-    status.setAttribute('role', 'status');
-    text.append(el('strong', title), status);
-    const tools = el('div', undefined, 'lab-live-guide-actions');
-    if (guideStep === 'templateSource') {
-      tools.append(btn('继续核对日期', () => {
-        setGuideStep('templateRange');
-        render();
-      }, true));
-    }
-    if (guideStep === 'templatePick') {
-      text.append(el('p', '当前命中 ' + fmt(result?.recordCount || 0) + ' 条。'));
-      if (result?.recordCount > 0 && result.canExportOriginalReport)
-        tools.append(markGuide(btn('选择目标模板', chooseGuideTemplate, true), 'templatePick'));
-      else if (result?.recordCount > 0) {
-        text.append(el('p', '此来源缺少模板字段。请补导原表的 25 列，或配置导出列映射。'));
-        tools.append(markGuide(btn('配置模板列映射', templateMapDialog), 'templatePick'));
-      } else
-        tools.append(btn('返回查询', () => {
-          setGuideStep('templateRange');
-          render();
-        }));
-      tools.append(btn('返回修改筛选', () => {
-        setGuideStep('templateFilter');
+    panel.setAttribute('aria-label', '光标操作引导');
+    guideHintNode = el('div');
+    guideHintNode.setAttribute('role', 'status');
+    renderGuideText(guideHintNode);
+    panel.append(guideHintNode);
+    const done = ['complete', 'staffDone', 'historyExported', 'historyNoMatches'].includes(guideStep);
+    if (guideMode === 'history' && ['process', 'reason'].includes(guideStep)) {
+      panel.append(btn(guideStep === 'process' ? '跳过工序筛选' : '跳过不良项筛选', () => {
+        setGuideStep(guideStep === 'process' ? 'reason' : 'historyCompare');
         render();
       }));
     }
-    if (guideStep === 'templateSave' && templateGuide.selected) {
-      const selected = templateGuide.selected;
-      const output = selected.layoutOnly === true ? '按当前筛选生成分类页与图表' : '输出 ' + selected.sheets.length + ' 张表';
-      text.append(el('p', selected.fileName + ' · ' + output));
-      tools.append(markGuide(btn('保存目标 Excel', () => exportOriginal(templateGuide.selected.templateToken), true), 'templateSave'),
-        btn('重新选模板', () => {
-          setGuideStep('templatePick');
-          render();
-        }));
-    }
-    if (guideStep === 'templateDone') {
-      const output = templateGuide.exported;
-      const counts = Object.entries(output.groups).filter(([, count]) => count)
-        .map(([name, count]) => name + ' ' + fmt(count) + ' 条');
-      text.append(el('p', output.fileName + ' · 总表 ' + fmt(output.recordCount) + ' 条' +
-        (counts.length ? ' · ' + counts.join(' · ') : '')),
-        el('p', '打开保存的文件，核对：' + output.sheets.join('、') + '。'));
-    }
-    if (guideStep === 'templateRange' && result?.empty) {
-      text.append(el('p', '这个来源还没有可查询的记录，请先导入异常品数据。'));
-      tools.append(btn('去导入异常品数据', () => {
-        setGuideStep(guideSourceStep());
-        return switchTab('sources');
-      }));
-    }
-    if (guideStep === 'filterRange' || guideStep === 'templateRange') {
-      tools.append(btn('用全部日期查询', () => run(async () => {
-        updateView({ range: 'all' });
-        await analyze();
-      }), true));
-      if (view().filters.length) {
-        tools.append(btn('清除现有筛选并查询全部日期', () => run(async () => {
-          updateView({ range: 'all', filters: [] });
-          await analyze();
-        })));
-      }
-    }
-    if (guideStep === 'filterReview') {
-      tools.append(btn('返回修改筛选', () => {
-        setGuideStep('filterOpen');
-        render();
-      }));
-    }
-    if (guideStep === 'columns') {
-      tools.append(btn('列已勾好，去核对字段', () => {
-        setGuideStep('mapping');
-        render();
-      }, true));
-    }
-    if (guideStep === 'filter' && result?.recordCount > 0) {
-      tools.append(btn('直接去导出', () => {
-        setGuideStep('export');
-        render();
-      }));
-    }
-    const finished = ['complete', 'templateDone'].includes(guideStep);
-    if (!finished) tools.append(btn('定位这一步', locateGuide));
-    tools.append(btn(finished ? '关闭引导' : '退出实操引导', () => {
+    const exit = btn(done ? '关闭引导' : '退出引导', () => {
       setGuideStep(null);
       render();
-    }));
-    panel.append(text, tools);
+    });
+    exit.id = 'labGuideExit';
+    panel.append(exit);
     return panel;
   }
-  function startImportGuide() {
-    if (!ready || busy || !unlocked()) return;
-    templateGuide = null;
-    setGuideStep(guideSourceStep());
-    if (config.tab !== 'sources') return switchTab('sources');
-    render();
+  function historyGuide(event, node) {
+    if (guideMode !== 'history') return;
+    const next = {
+      open: ['historyCompare', 'historyPeriod'],
+      period: ['historyPeriod', 'historyDimension'],
+      dimension: ['historyDimension', 'historyGroup'],
+      reasonDimension: ['historyDimension', 'historyExport'],
+      emptyDimension: ['historyDimension', 'historyNoMatches'],
+      group: ['historyGroup', 'historyExport'],
+    }[event];
+    if (next && guideStep === next[0]) {
+      setGuideStep(next[1]);
+      if (guideHintNode) renderGuideText(guideHintNode);
+    }
+    const expected = {
+      entry: 'historyCompare', open: 'historyPeriod', periodTarget: 'historyPeriod',
+      period: 'historyDimension', dimensionTarget: 'historyDimension', dimension: 'historyGroup',
+      groupTarget: 'historyGroup', exportTarget: 'historyExport',
+      emptyDimension: 'historyNoMatches',
+    }[event];
+    if (expected && guideStep === expected && node) {
+      pointGuide(node);
+      if (next || revealGuideTarget) node.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+      revealGuideTarget = false;
+    }
   }
   let config = M.defaults(),
+    usualSources = [],
+    reportProduction = {},
+    reportChartPeriods = {},
     calendar = C.defaults(),
     draftCalendar = C.ruleDefaults(),
     lastValid = M.defaults(),
     draft = null,
     inspection = null,
+    productionWorkbook = null,
     files = [],
     importHistoryState = null,
     result = null,
@@ -303,15 +368,21 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
   let ready = false,
     active = false,
     busy = false,
+    exportTask = null,
+    readingAnalysis = false,
+    pendingPeriod = null,
     epoch = 0,
     page = 1,
     timer = null,
     panelTimer = null,
     transport = Promise.resolve(),
+    runSettled = Promise.resolve(),
+    homeSync = Promise.resolve(),
     message = '',
     error = false,
     saveState = 'saved',
-    dailyProductionOwner = null;
+    dailyProductionOwner = null,
+    advancedProduction = false;
   const client = window.createModuleStateClient({
     api,
     onStatus: (value) => {
@@ -325,6 +396,9 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     getConfig: () => config,
     getSource: source,
     getGrouping: () => result?.grouping,
+    getBreakdown: () => result?.breakdown,
+    getTemplateMap: () => activeTemplateMap()?.columns,
+    peakRatePeriods,
     getPeriod: period,
     el,
     btn,
@@ -332,25 +406,31 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     select,
     check,
     drawChart: chart,
-    openFilter,
+    openChartRows: openRows,
+    filterCaption,
+    openCombinedFilters,
     notice,
     fail,
     report: (panel, query, data) => {
       if (config.report.charts.length >= 24) throw Error('报告最多24张图，请先移除不需要的图表。');
       const dimension =
         panel.kind === 'trend'
-          ? { day: 'date', week: 'week', month: 'month' }[period()]
+          ? { day: 'date', week: 'week', month: 'month' }[data.panelTrendPeriod || period()]
           : query.dimension;
       config.report.charts.push({
         id: crypto.randomUUID(),
         sourceId: config.activeSource,
         productionId: config.productionSource,
         period: period(),
-        title: panel.title,
+        title: query.metric === 'rate'
+          ? panel.kind === 'trend' ? '{日期}不良数量趋势' : '{维度}不良数量'
+          : panel.title,
         type: panel.kind === 'trend' ? 'line' : query.chartType,
         dimension,
         metric: 'quantity',
         defect: '',
+        ...(!drillQuery ? { localFilters: panel.scope === 'page' ? [] :
+          window.AnalysisPanels.bindQuery(panel.query, source()).filters } : {}),
         query: M.query({
           ...query,
           dimension,
@@ -376,9 +456,12 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
   function status() {
     const node = document.getElementById('labMessage');
     if (node) {
-      node.textContent = message;
+      if (node.textContent !== message) node.textContent = message;
       node.classList.toggle('lab-error', error);
     }
+    const localProgress = exportTask?.statusNode?.isConnected;
+    showExportProgress(document.getElementById('labExportProgress'), localProgress ? '' : exportTask?.label || '');
+    if (localProgress) showExportProgress(exportTask.statusNode, exportTask.label);
     const retry = document.getElementById('labRetrySave');
     const dailyMessage = document.getElementById('labDailyMessage');
     if (dailyMessage) {
@@ -389,7 +472,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     }
     if (retry) retry.hidden = saveState !== 'failed';
     const feedback = document.getElementById('labFeedback');
-    if (feedback) feedback.hidden = !message && !busy && saveState === 'saved';
+    if (feedback) feedback.hidden = !message && !(busy && !exportTask) && saveState === 'saved';
     const saveFeedback = document.getElementById('labSaveFeedback');
     if (saveFeedback) saveFeedback.hidden = saveState === 'saved';
     const saved = document.getElementById('labSaved');
@@ -400,6 +483,11 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         saving: '正在保存配置',
         failed: '配置未保存，请重试',
       }[saveState];
+  }
+  function showExportProgress(node, label) {
+    if (!node) return;
+    node.hidden = !label;
+    if (node.textContent !== label) node.textContent = label;
   }
   function fail(e) {
     message = e?.message || '操作未完成，请重试。';
@@ -446,30 +534,62 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     transport = task.catch(() => {});
     return task;
   }
-  async function run(fn, label = '正在处理…') {
+  async function run(fn, label = '正在处理…', { keepPeriodsActive = false, exportProgress = null, onError } = {}) {
     if (busy) return;
     busy = true;
+    exportTask = exportProgress;
+    readingAnalysis = keepPeriodsActive;
+    let settle;
+    runSettled = new Promise((resolve) => { settle = resolve; });
     const token = epoch;
-    if (label) notice(label);
+    if (label || exportTask) notice(label || '');
     setBusy();
     try {
-      await fn(token);
-    } catch (e) {
-      if (token === epoch) fail(e);
+      let task = fn;
+      while (task && token === epoch) {
+        try {
+          await task(token);
+        } catch (e) {
+          if (token === epoch && !pendingPeriod) {
+            fail(e);
+            onError?.(e);
+          }
+        }
+        if (token !== epoch) break;
+        const next = pendingPeriod;
+        pendingPeriod = null;
+        task = next ? () => applyTab(next) : null;
+      }
     } finally {
+      showExportProgress(exportProgress?.statusNode, '');
+      settle();
       if (token === epoch) {
         busy = false;
+        exportTask = null;
+        readingAnalysis = false;
         setBusy();
       }
     }
   }
+  async function runExport(label, operation, { statusNode, onError } = {}) {
+    let outcome;
+    await run(async (token) => { outcome = await operation(token); }, null, {
+      exportProgress: { label, statusNode }, onError,
+    });
+    return outcome;
+  }
   function setBusy() {
     const body = document.getElementById('labBody');
-    if (body) body.inert = busy;
+    if (body) body.inert = busy && !readingAnalysis;
+    const content = document.getElementById('labAnalysisContent');
+    if (content) content.inert = busy;
+    const sourceControl = document.getElementById('labAnalysisSource');
+    if (sourceControl) sourceControl.inert = busy;
     const b = document.getElementById('labCancel');
-    if (b) b.hidden = !busy;
+    if (b) b.hidden = !busy || Boolean(exportTask);
     status();
-    root()?.setAttribute('aria-busy', String(busy));
+    root()?.setAttribute('aria-busy', String(busy && !exportTask));
+    body?.setAttribute('aria-busy', String(busy));
   }
   function source() {
     return config.sources.find((s) => s.id === config.activeSource);
@@ -483,16 +603,105 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
   function period() {
     return M.periods.includes(config.tab) ? config.tab : 'day';
   }
+  let drillQuery = null;
+  function requestedRange(report) {
+    const day = report?.dateFallback?.requestedDate;
+    return day ? { start: day, end: day } : report?.range;
+  }
+  function dailyReportAnchor(report) {
+    const target = report.dateFallback?.requestedDate;
+    if (!target) return M.dailyReportAnchor(report.query.range, report.range?.end);
+    const anchorClock = new Date(target + 'T12:00:00');
+    anchorClock.setDate(anchorClock.getDate() + 1);
+    return M.dailyReportAnchor('calendarDay', target, anchorClock);
+  }
+  function readExactDay(day) {
+    return run(async () => {
+      updateView({ range: 'custom', start: day, end: day });
+      await analyze();
+    });
+  }
+  function confirmDisplayedDay(report, exportDay) {
+    const { requestedDate, date } = report.dateFallback;
+    const dialog = el('dialog', undefined, 'lab-dialog');
+    const title = '确认导出业务日';
+    dialog.setAttribute('aria-label', title);
+    const actions = el('div', undefined, 'lab-chart-actions');
+    actions.append(
+      btn('取消', () => dialog.close()),
+      btn('查看目标日 ' + requestedDate, () => {
+        dialog.close();
+        if (result === report) return readExactDay(requestedDate);
+      }),
+      btn('导出 ' + date, () => {
+        dialog.close();
+        if (result === report) return exportDay(date);
+      }, true),
+    );
+    dialog.append(el('h3', title),
+      el('p', requestedDate + ' 没有已导入的判定记录。当前显示的是 ' + date + '，共 ' +
+        fmt(report.recordCount) + ' 条。'), actions);
+    dialog.onclose = () => dialog.remove();
+    root().append(dialog);
+    dialog.showModal();
+    actions.firstChild.focus();
+  }
+  function historyScope(report) {
+    return {
+      sourceId: report.sourceId,
+      revision: report.revision,
+      query: report.query,
+      anchor: report.range.end,
+      ...(report.dateFallback ? { comparePreviousCoveredDay: true } : {}),
+      ...(activeTemplateMap() ? { templateMap: activeTemplateMap().columns } : {}),
+    };
+  }
+  async function exportHistoryComparison(report, confirmedDay) {
+    if (result !== report) return;
+    if (report.dateFallback && confirmedDay !== report.dateFallback.date)
+      return confirmDisplayedDay(report, (day) => exportHistoryComparison(report, day));
+    const scope = historyScope(report);
+    return runExport('正在导出分项历史对比 Excel…', async (token) => {
+      await flush();
+      if (token !== epoch) return;
+      const response = await call('exportHistoryComparison', scope);
+      if (token !== epoch) return;
+      if (response.cancelled) {
+        notice('已取消保存对比 Excel。');
+        return;
+      }
+      notice('已保存 ' + response.fileName + '，明细共 ' + fmt(response.recordCount) + ' 条原始记录。');
+      if (guideMode === 'history') {
+        guideOutput = response;
+        setGuideStep('historyExported');
+        if (guideHintNode) renderGuideText(guideHintNode);
+        const close = document.getElementById('labGuideExit');
+        if (close) close.textContent = '关闭引导';
+      }
+      return response;
+    });
+  }
+  const history = window.BIHistoryComparison.create({
+    el,
+    btn,
+    load: (selection) => call('historyComparison', {
+      ...historyScope(result),
+      ...selection,
+    }),
+    exportExcel: exportHistoryComparison,
+    onGuide: historyGuide,
+  });
   function view() {
-    return panels.query();
+    return drillQuery || panels.localQuery();
+  }
+  function inheritedFilters() {
+    return drillQuery ? [] : panels.inheritedFilters();
   }
   function updateView(patch) {
-    if (['templatePick', 'templateSave'].includes(guideStep)) {
-      templateGuide.selected = null;
-      setGuideStep('templateRange');
-    }
+    if (guideStep === 'filterReview' || guideStep === 'staffAnalysis') setGuideStep('dates');
     const next = M.query({ ...view(), ...patch });
-    if (!panels.setQuery(next)) {
+    if (drillQuery) drillQuery = next;
+    else if (!panels.setQuery(next)) {
       config.views[config.activeSource] ??= {};
       config.views[config.activeSource][period()] = next;
       save();
@@ -502,69 +711,153 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     snapshot = null;
     plan = null;
   }
-  async function analyze({ publish = true } = {}) {
+  function publishScope(query) {
+    const shared = { sourceId: config.activeSource, period: period(), query: M.query(query) };
+    const charts = reportChartsWithPageScope(shared);
+    if (charts === config.report.charts && JSON.stringify(shared) === JSON.stringify(config.sharedAnalysis))
+      return false;
+    config.sharedAnalysis = shared;
+    config.report.charts = charts;
+    save();
+    return true;
+  }
+  function reportChartsWithPageScope(scope, linkLegacy = false) {
+    let changed = false;
+    const charts = config.report.charts.map((chart) => {
+      if (chart.sourceId !== scope.sourceId || (!linkLegacy && !Object.hasOwn(chart, 'localFilters')))
+        return chart;
+      const localFilters = chart.localFilters ?? (chart.title === '{日期}不良项空白{维度}' ?
+        [{ field: 'defect', op: 'empty', values: [], caseSensitive: false }] : []);
+      let filters;
+      try {
+        filters = window.AnalysisPanels.mergeFilters(scope.query.filters, localFilters);
+      } catch {
+        if (chart.scopePending) return chart;
+        changed = true;
+        return { ...chart, localFilters, scopePending: true };
+      }
+      const query = M.query({
+        ...chart.query,
+        ignorePendingDecisions: scope.query.ignorePendingDecisions !== false,
+        filters,
+      });
+      if (!chart.scopePending && Object.hasOwn(chart, 'localFilters') &&
+          JSON.stringify(query) === JSON.stringify(chart.query))
+        return chart;
+      changed = true;
+      const refreshed = { ...chart, localFilters, query };
+      delete refreshed.scopePending;
+      return refreshed;
+    });
+    return changed ? charts : config.report.charts;
+  }
+  async function analyze({ publish = true, guideQuery = false } = {}) {
+    const token = epoch;
     if (!source()) {
       result = null;
       render();
       return;
     }
+    readingAnalysis = true;
     panels.invalidate();
     result = null;
     render();
-    panels.assertValid();
+    const query = drillQuery || panels.assertValid();
+    const shouldPublish = publish && !drillQuery;
     await flush();
-    const token = epoch;
+    if (token !== epoch || pendingPeriod) return;
     const data = await call('analyze', {
       sourceId: config.activeSource,
       productionId: config.productionSource,
       period: period(),
-      query: view(),
+      query,
+      ...(period() === 'day' && query.range === 'calendarDay' && !drillQuery ? { fallbackLatestDay: true } : {}),
       page,
       ...(activeTemplateMap() ? { templateMap: activeTemplateMap().columns } : {}),
     });
-    if (token !== epoch) return;
-    if (guideStep === 'templateSave') {
-      templateGuide.selected = null;
-      setGuideStep('templatePick');
+    if (token !== epoch || pendingPeriod) return;
+    if (shouldPublish && data.range && publishScope(data.query || query)) {
+      await client.flush();
+      if (token !== epoch || pendingPeriod) return;
     }
-    if (publish && data.range) {
-      const shared = {
-        sourceId: config.activeSource,
-        period: period(),
-        query: M.query({ ...(data.query || view()), range: 'custom', ...data.range }),
-      };
-      if (JSON.stringify(shared) !== JSON.stringify(config.sharedAnalysis)) {
-        config.sharedAnalysis = shared;
-        save();
-        await client.flush();
-        if (token !== epoch) return;
-      }
-    }
-    result = data;
+    const appliedQuery = data.query || query;
+    result = {
+      ...data,
+      sourceId: data.sourceId || config.activeSource,
+      query: data.dateFallback ? { ...appliedQuery, range: 'custom', ...data.range } : appliedQuery,
+    };
     page = data.page || 1;
-    if (data.recordCount > 0) {
-      advanceGuide('analysis', templateGuide ? 'templateSource' : 'filter');
-      advanceGuide('filterRange', 'filterOpen');
-      advanceGuide('templateRange', 'templateFilter');
-    }
+    if (guideStep === 'historyYesterday' && guideQuery && data.coverage?.days)
+      advanceGuide('historyYesterday', 'process');
+    if (guideQuery && data.recordCount > 0)
+      advanceGuide('dates', guideMode === 'staff' ? 'process' : 'reason');
     render();
     const selected = source();
     const dateRule = calendar.sources[selected?.id];
     const dateId = dateRule?.mode === 'check-time' && dateRule.dateBasis !== 'mapped'
       ? dateRule.timeColumn : selected?.mapping.date;
-    const dateLabel = selected?.columns.find((c) => c.id === dateId)?.label || '统计日期';
+    const dateLabel = data.dateLabel || selected?.columns.find((c) => c.id === dateId)?.label || '统计日期';
+    const calendarRange = M.calendarRangeEnd(query.range);
+    const selectedRange = data.range?.start === data.range?.end
+      ? data.range?.start : `${data.range?.start} 至 ${data.range?.end}`;
     notice(
       data.empty
         ? data.message
-        : `${dateLabel} · ${data.range.start} 至 ${data.range.end} · ${fmt(data.recordCount)}条记录`,
+        : data.dateFallback
+          ? `${data.dateFallback.requestedDate} 没有已导入的判定记录，已回查到 ${selectedRange} · ${fmt(data.recordCount)} 条记录`
+          : (calendarRange || data.range.start === data.range.end) && data.coverage?.days === 0
+            ? `${selectedRange} 没有已导入的数据。可导入该范围的文件，或另选日期。`
+            : `${dateLabel} · ${data.range.start} 至 ${data.range.end} · ${data.recordCount ? fmt(data.recordCount) + '条记录' : '已有数据，当前筛选无匹配记录'}` +
+              (data.coverage?.open ? ' · 业务日尚未结束，显示已导入的数据' : ''),
     );
   }
-  function chart(target, data) {
+  function rankedBars(target, chart, metricLabel, surface, pointAction, motionKey) {
+    const wrapper = el('div', undefined, 'lab-horizontal-chart');
+    const grid = el('div', undefined, 'lab-rank-grid');
+    grid.setAttribute('role', 'group');
+    grid.setAttribute('aria-label', chart.title + '，' + metricLabel);
+    const hints = surface.feedback({ prompt: pointAction ? '点击分类查看对应明细。' : '点击一行保持高亮。' });
+    const values = chart.data.map((point) => point.value);
+    const integer = chart.metric !== 'rate' && values.filter(Number.isFinite).every(Number.isInteger);
+    const { max, ticks } = surface.scale(values, integer);
+    for (const [index, point] of chart.data.entries()) {
+      const row = el('button', undefined, 'lab-rank-row');
+      row.type = 'button';
+      const track = el('span', undefined, 'lab-rank-track');
+      track.setAttribute('aria-hidden', 'true');
+      const fill = el('span', undefined, 'lab-rank-fill');
+      if (Number.isFinite(point.value)) fill.style.width = (Math.max(0, point.value) / max) * 100 + '%';
+      track.append(fill);
+      const value = A.fmt(point.value, chart.metric);
+      row.append(el('span', point.label, 'lab-rank-label'), track, el('strong', value, 'lab-rank-value'));
+      hints.bind(row, point.label + '，' + metricLabel + ' ' + value, pointAction?.(index));
+      grid.append(row);
+    }
+    const axis = el('div', undefined, 'lab-rank-axis');
+    const labels = el('div', undefined, 'lab-rank-scale');
+    for (const value of ticks.filter((tick) => tick === 0 || tick === max / 2 || tick === max)) {
+      labels.append(el('span', A.fmt(value, chart.metric)));
+    }
+    axis.append(labels);
+    grid.append(axis);
+    wrapper.append(hints.readout, grid);
+    target.append(wrapper);
+    surface.animateUpdate(grid, motionKey, chart);
+  }
+  function chart(target, data, options) {
     if (!data.data.length) {
       target.append(el('p', '当前条件没有数据。', 'lab-empty'));
       return;
     }
-    if (data.data.every((p) => p.value === null)) {
+    const isBar = data.type === 'bar';
+    const remainder = isBar && options?.inspect && data.data.some((point) => !point.other)
+      ? data.data.find((point) => point.other) : null;
+    const display = remainder ? { ...data, data: data.data.filter((point) => !point.other) } : data;
+    const surface = window.ChartSurface;
+    const pointAction = options?.pointAction && (remainder
+      ? (index) => options.pointAction(index < data.data.indexOf(remainder) ? index : index + 1)
+      : options.pointAction);
+    if (display.data.every((p) => p.value === null)) {
       target.append(
         el(
           'p',
@@ -574,27 +867,57 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
           'lab-empty',
         ),
       );
-      return;
+    } else if (isBar && options?.inspect && surface) {
+      rankedBars(target, display, options.inspect, surface, pointAction, options.motionKey);
+    } else if (display.type === 'line' && options?.inspect && surface?.createFitted) {
+      const fullLabels = display.data.map((point) => point.label);
+      const labels = fullLabels.map((label) => /^\d{4}-\d{2}-\d{2}$/.test(label) ? label.slice(5) : label);
+      target.classList.add('lab-fitted-trend');
+      target.append(surface.createFitted({
+        labels,
+        fullLabels,
+        values: display.data.map((point) => point.value),
+        title: display.title,
+        metricLabel: options.inspect,
+        percent: display.metric === 'rate',
+        bridgeMissing: options.bridgeMissing,
+        motionKey: options.motionKey,
+        pointAction,
+        isPeak: (index) => display.data[index].highlight === 'rate',
+      }));
+    } else {
+      const scroll = el('div', undefined, isBar ? 'lab-chart-scroll lab-horizontal-chart' : 'lab-chart-scroll');
+      try {
+        scroll.innerHTML = A.chartSvg(display, options);
+      } catch (e) {
+        scroll.textContent = e.message;
+      }
+      target.append(scroll);
+      if (options?.inspect) surface?.inspect(scroll, display, options.inspect, pointAction);
+      if (options?.inspect) surface?.animateUpdate(scroll, options.motionKey, display);
     }
-    const scroll = el('div', undefined, 'lab-chart-scroll');
-    try {
-      scroll.innerHTML = A.chartSvg(data);
-    } catch (e) {
-      scroll.textContent = e.message;
+    if (remainder) {
+      const note = el('p', undefined, 'lab-chart-remainder');
+      note.append(el('span', remainder.label), el('strong', options.inspect + ' ' + A.fmt(remainder.value, data.metric)));
+      target.append(note);
     }
-    target.append(scroll);
   }
   const openSections = new Set();
   let lastAnalysisPeriod = 'day';
   function disclosure(title, className = 'lab-options') {
     const section = el('details', undefined, className);
-    section.open = openSections.has(title);
-    section.ontoggle = () => {
-      if (!section.isConnected) return;
-      if (section.open) openSections.add(title);
+    const summary = el('summary', title);
+    function remember(isOpen) {
+      if (isOpen) openSections.add(title);
       else openSections.delete(title);
+    }
+    section.open = openSections.has(title);
+    // Capture the click before a pending result can replace this disclosure.
+    summary.onclick = () => remember(!section.open);
+    section.ontoggle = () => {
+      if (section.isConnected) remember(section.open);
     };
-    section.append(el('summary', title));
+    section.append(summary);
     return section;
   }
   function configurationGroup(title, description, ...controls) {
@@ -602,26 +925,43 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     group.append(el('h4', title), el('p', description, 'lab-muted'), ...controls);
     return group;
   }
-  function switchTab(id) {
-    return run(async () => {
-      if (config.tab === id) return;
-      if (id !== 'sources') dailyProductionOwner = null;
-      config.tab = id;
-      if (id === 'report') {
-        if (templateGuide) setGuideStep(null);
-        else advanceGuide('report', 'preview');
-      }
-      page = 1;
-      save();
-      result = snapshot = plan = null;
-      notice('');
-      render();
-      if (M.periods.includes(id)) await analyze();
-    }, null);
+  async function applyTab({ id, range, guideQuery }) {
+    if (config.tab === id && !range) return;
+    drillQuery = null;
+    if (id !== 'sources') dailyProductionOwner = null;
+    config.tab = id;
+    if (id === 'sources') advanceGuide('sourceTab', guideSourceStep());
+    if (id === 'report') advanceGuide('report', 'preview');
+    if (M.periods.includes(id)) {
+      const otherSource = draft?.kind === 'defects' && draft.id !== config.activeSource;
+      advanceGuide('analysis', guideMode === 'history' ? 'historyYesterday' :
+        guideMode === 'import' && otherSource ? 'analysisSource' : 'dates');
+    }
+    page = 1;
+    if (range && source()) updateView({ range, start: '', end: '' });
+    save();
+    result = snapshot = plan = null;
+    notice('');
+    if (M.periods.includes(id)) await analyze({ guideQuery });
+    else render();
+  }
+  function switchTab(id, range = '', guideQuery = false) {
+    const request = { id, range, guideQuery };
+    if (range && readingAnalysis) {
+      pendingPeriod = request;
+      const context = document.getElementById('labPeriodContext');
+      if (context) context.textContent = `等待切换至${periods[id]}…`;
+      return runSettled;
+    }
+    return run(() => applyTab(request), null, { keepPeriodsActive: Boolean(range) });
   }
   function render() {
     if (!root() || !ready) return;
-    guideTargets = [];
+    const focused = document.activeElement;
+    const hadPeriodFocus = root().contains?.(focused);
+    const focusedPeriod = hadPeriodFocus && focused?.getAttribute?.('data-period');
+    pointGuide(null);
+    guideHintNode = null;
     if (M.periods.includes(config.tab)) lastAnalysisPeriod = config.tab;
     root().replaceChildren();
     const header = el('div', undefined, 'lab-workbench-bar');
@@ -640,6 +980,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     ]) {
       const b = btn(label, () => switchTab(id));
       b.setAttribute('aria-current', String(config.tab === id));
+      if (id === 'sources') markGuide(b, 'sourceTab');
       if (id === 'report') markGuide(b, 'report');
       if (M.periods.includes(id) && !M.periods.includes(config.tab)) markGuide(b, 'analysis');
       tabs.append(b);
@@ -647,7 +988,11 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     header.append(tabs);
     if (renderTools) header.append(renderTools());
     const guides = disclosure('操作引导', 'lab-workbench-guides');
-    guides.append(btn('筛选导出引导', startFilterGuide), btn('模板导出教程', startTemplateGuide));
+    guides.append(btn('从导入开始', () => startGuide('import')),
+      btn('查昨天与对比变化引导', () => startGuide('history')),
+      btn('责任人分析引导', () => startGuide('staff')),
+      btn('筛选导出引导', () => startGuide('filter')),
+      btn('模板导出教程', () => startGuide('template')));
     header.append(guides);
     const feedback = el('div', undefined, 'lab-feedback');
     feedback.id = 'labFeedback';
@@ -655,8 +1000,11 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     const msg = el('span');
     msg.id = 'labMessage';
     const cancel = btn('取消任务', async () => {
+      if (exportTask) return;
       epoch++;
       busy = false;
+      readingAnalysis = false;
+      pendingPeriod = null;
       await call('cancel');
       render();
       notice('任务已取消；已完成导入的文件保留。');
@@ -665,9 +1013,13 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     feedback.append(msg, cancel, actions);
     const body = el('div');
     body.id = 'labBody';
+    const exportProgress = el('p', undefined, 'lab-export-progress lab-export-indicator');
+    exportProgress.id = 'labExportProgress';
+    exportProgress.setAttribute('role', 'status');
+    exportProgress.hidden = true;
     root().append(header);
     if (guideStep) root().append(renderImportGuide());
-    root().append(feedback, body);
+    root().append(feedback, body, exportProgress);
     if (config.tab === 'sources') renderSources(body);
     else if (config.tab === 'report') renderReport(body);
     else renderAnalysis(body);
@@ -680,24 +1032,305 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         ),
       );
     setBusy();
-    if (revealGuideTarget && guideTargets.length) {
+    if (hadPeriodFocus && focused?.id === 'labFindYesterday')
+      document.getElementById('labFindYesterday')?.focus({ preventScroll: true });
+    else if (M.periods.includes(focusedPeriod))
+      root().querySelector?.(`[data-period="${focusedPeriod}"]`)?.focus({ preventScroll: true });
+    if (revealGuideTarget && guideTarget) {
       revealGuideTarget = false;
-      locateGuide();
+      guideTarget.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     }
   }
+  function makeSourceDraft(kind) {
+    const source = M.freshSource(kind, 's-' + crypto.randomUUID());
+    return kind === 'production' ? { ...source, filePath: '' } : source;
+  }
+  function resetSourcePreview(next) {
+    draft = { ...next, columns: [], mapping: {}, schema: '', uniqueColumns: [], confirmed: false };
+    inspection = null;
+    files = [];
+    importHistoryState = null;
+    if (guideStep) setGuideStep(guideSourceStep());
+  }
+  function updateFileLocation(filePath) {
+    if (filePath === draft.filePath) return;
+    productionWorkbook = null;
+    resetSourcePreview({ ...draft, filePath, sheet: '', headerRow: 0 });
+    rememberDraft();
+  }
+  function requireExcelPath() {
+    if (!Object.hasOwn(draft, 'filePath')) return;
+    if (!draft.filePath) throw Error('请先选择 Excel，或粘贴文件完整路径。');
+    M.source({ ...draft, confirmed: false });
+  }
+  function currentProductionWorkbook() {
+    if (draft?.kind === 'production' && productionWorkbook?.sourceId === draft.id &&
+        productionWorkbook.location === (draft.filePath ?? draft.folder)) return productionWorkbook;
+    return null;
+  }
+  function isPastedProduction() {
+    return draft?.kind === 'production' && draft.sheet === '粘贴产量' && !draft.folder && !Object.hasOwn(draft, 'filePath');
+  }
+  function isSimpleProduction() {
+    return isPastedProduction() || (draft?.kind === 'production' && Object.hasOwn(draft, 'filePath') && !advancedProduction);
+  }
+  async function inspectSource(token, name) {
+    requireExcelPath();
+    await flush();
+    if (token !== epoch) return;
+    const data = await call('inspect', { sourceId: draft.id, draft, name });
+    if (token !== epoch) return;
+    inspection = data;
+    if (draft.kind === 'production') {
+      productionWorkbook = {
+        sourceId: draft.id,
+        location: draft.filePath ?? draft.folder,
+        name: data.name,
+        sheets: data.sheets || [],
+      };
+      if (data.needsWorksheet) {
+        resetSourcePreview({ ...draft, sheet: '', headerRow: 0 });
+        rememberDraft();
+        render();
+        notice('请选择要读取的产量工作表。');
+        document.getElementById('labProductionSheet')?.focus({ preventScroll: true });
+        return;
+      }
+    }
+    const previousColumns = new Set(draft.columns.map((column) => column.id));
+    const retained = data.columns.filter((column) => previousColumns.has(column.id));
+    const recognized = draft.schema && retained.length ? retained : data.columns;
+    if (!config.sources.some((s) => s.id === draft.id))
+      draftCalendar = C.suggested(draft, { ...data, columns: recognized }).rule;
+    const awaitProductionSheet = draft.kind === 'production' && !draft.sheet &&
+      (data.sheets?.length > 1 || data.productionHints?.monthlyTracking?.recognized);
+    draft = {
+      ...draft,
+      sheet: awaitProductionSheet ? '' : data.sheet,
+      headerRow: awaitProductionSheet ? draft.headerRow : data.headerRow,
+      columns: recognized.map(({ id, label, type }) => ({ id, label, type })),
+      schema: data.schema,
+      mapping: M.reconcileMapping(draft, { ...data, columns: recognized }),
+      uniqueColumns: draft.uniqueColumns.filter((id) => recognized.some((column) => column.id === id)),
+      confirmed: false,
+    };
+    rememberDraft();
+    if (guideStep && draft.kind === 'defects') setGuideStep('columns');
+    render();
+    if (awaitProductionSheet) {
+      notice('请在「工作表」中选中要读取的产量表。选中后会自动识别表头。');
+      document.getElementById('labProductionSheet')?.focus({ preventScroll: true });
+    } else {
+      notice(draft.kind === 'production'
+        ? '已识别表头。请核对工作表、日期、实际产量、工序和班次，再确认保存。'
+        : '已识别表头；请核对日期、数量、责任员工及报检人，再确认保存。');
+    }
+  }
+  async function chooseProductionSheet(token, sheet) {
+    const name = currentProductionWorkbook()?.name || '';
+    resetSourcePreview({ ...draft, sheet, headerRow: 0 });
+    rememberDraft();
+    render();
+    if (sheet) await inspectSource(token, name);
+  }
+  function productionReview() {
+    const monthly = inspection?.productionHints?.monthlyTracking;
+    const exactMonthly = monthly?.recognized === true && monthly.sheet === draft.sheet;
+    const roles = [['date', '日期'], ['process', '工序'], ['shift', '班次'], ['quantity', '实际产量']];
+    const fields = roles.map(([role, label]) => {
+      const id = exactMonthly ? monthly[role + 'Column'] : draft.mapping[role];
+      const field = draft.columns.find((column) => column.id === id);
+      const sample = inspection?.columns.find((column) => column.id === id);
+      const suspectQuantity = role === 'quantity' && !exactMonthly &&
+        /目标|计划|差异|良率|金额|\b(?:target|plan|rate|amount|variance)\b/i.test(field?.label || '');
+      let index = (sample?.index ?? -1) + 1, letter = '';
+      while (index > 0) {
+        index--;
+        letter = String.fromCharCode(65 + index % 26) + letter;
+        index = Math.floor(index / 26);
+      }
+      const column = !field || suspectQuantity ? '' : (letter ? letter + '列 · ' : '') + field.label;
+      return { role, id, label, column, example: sample?.examples?.find(Boolean) || '' };
+    });
+    for (const field of fields) {
+      if (fields.some((other) => other !== field && other.id === field.id))
+        field.column = field.example = '';
+    }
+    const gaps = exactMonthly ? (monthly.emptyQuantityRows || 0) + (monthly.formulaBlankRows || 0) : null;
+    return { fields, identified: fields.every((field) => field.column), gaps, exactMonthly };
+  }
+  function simpleProductionControls() {
+    if (!isSimpleProduction()) return undefined;
+    const workbook = currentProductionWorkbook();
+    const step = draft.confirmed ? 'refresh' : draft.sheet && draft.schema && inspection?.sheet === draft.sheet
+      ? 'review' : workbook?.sheets.length ? 'chooseSheet' : 'chooseFile';
+    const review = step === 'review' ? productionReview() : null;
+    const last = files[0];
+    return {
+      step,
+      sheet: draft.sheet,
+      sheets: workbook?.sheets || [],
+      location: draft.filePath,
+      fileName: (draft.filePath || '').split(/[\\/]/).at(-1),
+      pasted: isPastedProduction(),
+      previewPaste: (text) => call('previewProductionPaste', { sourceId: draft.id, pasteText: text }),
+      importPaste: (text, preview) => run(async (token) => {
+        if (!isPastedProduction()) {
+          const { filePath, ...base } = draft;
+          draft = { ...base, folder: '', sheet: '粘贴产量', headerRow: 1, mapping: preview.mapping,
+            schema: preview.schema, columns: preview.columns, uniqueColumns: [], updateMode: 'append',
+            dateFromFilename: false, cutoff: 0, name: '粘贴产量', confirmed: false,
+            productionBinding: { layout: 'rows', fillDown: [], processAliases: {}, shiftAliases: {}, missingQuantity: 'pending' } };
+          draftCalendar = C.ruleDefaults();
+          if (!(await commitSource(token))) return;
+        }
+        await importSource(draft.id, token, undefined, { pasteText: text, revision: preview.revision });
+      }, '正在导入粘贴的产量…'),
+      mapping: review?.fields || [],
+      gaps: review?.gaps ?? null,
+      importStatus: last && !last.error
+        ? last.warning || '可到「分析与筛选」使用这份产量。' : '',
+      resume: /\.xlsx$/i.test(draft.filePath) && !/^https?:/i.test(draft.filePath)
+        ? () => run((token) => inspectSource(token, ''), '正在读取产量文件…') : null,
+      readPath: (path) => run(async (token) => {
+        const filePath = path.trim().replace(/^"(.*)"$/, '$1').trim();
+        M.source({ ...draft, filePath, confirmed: false });
+        updateFileLocation(filePath);
+        await inspectSource(token, '');
+      }, '正在读取产量文件…'),
+      openDailyProduction: source()?.confirmed ? () => dailyReportDialog(true) : null,
+      chooseFile: () => run(async (token) => {
+        const response = await call('pickProductionFile');
+        if (token !== epoch || !response.filePath) return;
+        const name = response.filePath.split(/[\\/]/).at(-1);
+        const next = { ...draft, filePath: response.filePath, sheet: '', headerRow: 0 };
+        if (next.name === '产量数据') next.name = name.replace(/\.xlsx$/i, '').slice(0, 80) || next.name;
+        productionWorkbook = null;
+        resetSourcePreview(next);
+        rememberDraft();
+        render();
+        await inspectSource(token, '');
+      }, '正在读取产量文件…'),
+      chooseSheet: (sheet) => run((token) => chooseProductionSheet(token, sheet), '正在读取所选工作表…'),
+      changeSheet: () => run(async (token) => {
+        resetSourcePreview({ ...draft, sheet: '', headerRow: 0 });
+        rememberDraft();
+        render();
+        if (!currentProductionWorkbook()?.sheets.length) await inspectSource(token, '');
+        else notice('请选择要读取的工作表。');
+      }),
+      next: (allowPending = false) => run(async (token) => {
+        if (!draft.confirmed) {
+          const current = productionReview();
+          if (!current.identified) throw Error('请在「手动设置」核对这四项对应的表格列。');
+          const mapping = { ...draft.mapping };
+          for (const { role, id } of current.fields) {
+            for (const key of Object.keys(mapping)) if (mapping[key] === id) delete mapping[key];
+            mapping[role] = id;
+          }
+          draft = { ...draft, mapping, dateFromFilename: false };
+          if (current.exactMonthly) {
+            draft.cutoff = 0;
+            draftCalendar = C.ruleDefaults();
+          }
+          if (allowPending && current.gaps > 0) {
+            const binding = draft.productionBinding || { layout: 'rows', fillDown: [], processAliases: {}, shiftAliases: {} };
+            draft.productionBinding = { ...binding, missingQuantity: 'pending' };
+          }
+          if (!(await commitSource(token))) return;
+        }
+        await importSource(draft.id, token);
+      }, '正在导入产量…'),
+    };
+  }
+  async function commitSource(token) {
+    requireExcelPath();
+    if (draft.kind === 'production' && !draft.sheet &&
+        (Object.hasOwn(draft, 'filePath') || (currentProductionWorkbook()?.sheets.length || 0) > 1 ||
+         inspection?.productionHints?.monthlyTracking?.recognized))
+      throw Error('请在上方「工作表」下拉框中选表。选中后会自动识别表头。');
+    const s = M.source({ ...draft, confirmed: true });
+    const rule = C.rule(draftCalendar);
+    if (s.kind === 'defects' && s.columns.some((c) => c.id === s.mapping.date && c.label.trim() === '判定时间') &&
+        rule.mode === 'check-time' && rule.dateBasis !== 'mapped' && rule.timeColumn !== s.mapping.date)
+      throw Error('请点击「改用判定时间」统一统计日期和班次时间，再保存来源。');
+    if (rule.mode === 'check-time' && !s.columns.some((c) => c.id === rule.timeColumn))
+      throw Error('请选择当前文件中的Check Date时间列。');
+    calendar = C.validate({ ...calendar, sources: { ...calendar.sources, [s.id]: rule } });
+    if (!client.change(CALENDAR, calendar)) throw Error('班次规则尚未就绪，未保存来源。');
+    const builder = config.dailyReports[s.id]?.reportBuilder;
+    if (builder) {
+      const ids = new Set(s.columns.map((c) => c.id));
+      if (builder.sheets.some((item) => !ids.has(item.field)) ||
+          (builder.processField && !ids.has(builder.processField))) {
+        throw Error('本次表头变更会让已保存的报表方案失去绑定。请先在每日导表配置中改绑或停用方案。');
+      }
+    }
+    config.sources = config.sources.filter((x) => x.id !== s.id).concat(s);
+    if (config.sharedAnalysis?.sourceId === s.id) config.sharedAnalysis = null;
+    if (config.quickExports[s.id]) {
+      try {
+        M.exportLayout(config.quickExports[s.id], s);
+      } catch {
+        delete config.quickExports[s.id];
+      }
+    }
+    if (s.kind === 'defects') {
+      const prior = config.dailyReports[s.id];
+      if (prior?.reasonColumn && !s.columns.some((column) => column.id === prior.reasonColumn)) {
+        config.dailyReports[s.id] = { ...prior, reasonColumn: '', sheetReasons: null, reasonGroups: [] };
+      }
+      config.activeSource = s.id;
+    }
+    else {
+      if (dailyProductionOwner?.draftId === s.id) {
+        const owner = dailyProductionOwner.sourceId;
+        config.dailyReports[owner] = {
+          ...M.dailyReport(config, owner), productionId: s.id,
+        };
+      } else config.productionSource = s.id;
+    }
+    dailyProductionOwner = null;
+    draft = s;
+    save();
+    rememberDraft();
+    await flush();
+    if (token !== epoch) return null;
+    advanceGuide('mapping', files.length ? 'import' : 'scan');
+    render();
+    if (!isSimpleProduction()) notice(Object.hasOwn(s, 'filePath')
+      ? '来源配置已保存。点击「导入或刷新此 Excel」读取最新产量。'
+      : '来源配置已保存。请扫描并导入原文件，更新已导入的统计日期。');
+    return s;
+  }
   function renderSources(body) {
+    window.renderBackgroundReports?.(body, {
+      api, el, btn, disclosure, flush, sources: config.sources, activeSource: config.activeSource,
+    });
     const sourceArea = el('div');
     body.append(sourceArea);
     window.renderAnalysisSources(sourceArea, {
       config,
       draft,
       inspection,
+      simpleProduction: simpleProductionControls(),
+      loadProductionDay: (sourceId, day) => call('productionByDay', {
+        sourceId, ...(day ? { productionDay: day } : {}),
+      }),
+      showAdvancedProduction: () => { advancedProduction = true; render(); },
+      showSimpleProduction: () => { advancedProduction = false; render(); },
+      productionSheets: currentProductionWorkbook()?.sheets,
       files,
       importHistory: importHistoryState?.sourceId === draft?.id ? importHistoryState : null,
       loadImportHistory: (offset = 0) => run((token) => loadImportHistory(draft.id, offset, token)),
       changeImportBatch: (batch) => confirmImportBatchChange(draft.id, batch),
-      onImportGuide: startImportGuide,
       markGuide,
+      onMappingConfirmed: (saveButton, confirmed, confirmation) => {
+        if (confirmed) advanceGuide('columns', 'mapping');
+        if (guideStep !== 'mapping') return;
+        pointGuide(confirmed ? saveButton : confirmation);
+        renderGuideText(guideHintNode);
+      },
       calendarRule: draftCalendar,
       updateCalendar: (key, value) => {
         draftCalendar = { ...draftCalendar, [key]: value };
@@ -715,6 +1348,30 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         rememberDraft();
         render();
         notice('已选判定时间。请核对并保存来源，再重新导入原文件。');
+      },
+      applyProductionMapping: (review) => {
+        const monthly = inspection?.productionHints?.monthlyTracking;
+        const mapping = { date: monthly?.dateColumn, process: monthly?.processColumn,
+          shift: monthly?.shiftColumn, quantity: monthly?.quantityColumn };
+        if (draft?.kind !== 'production' || !monthly?.recognized ||
+            review.sheet !== inspection.sheet || review.sheet !== monthly.sheet ||
+            review.headerRow !== inspection.headerRow || Object.entries(mapping).some(([role, id]) =>
+              !id || id !== review.mapping?.[role] || !inspection.columns.some((c) => c.id === id))) {
+          fail(Error('当前表头预览已改变，请重新识别目标工作表。'));
+          return;
+        }
+        const retained = new Set([...draft.columns.map((c) => c.id), ...Object.values(mapping)]);
+        const columns = inspection.columns.filter((c) => retained.has(c.id))
+          .map(({ id, label, type }) => ({ id, label, type }));
+        const confirmedMappings = Object.fromEntries(Object.entries(draft.mapping || {}).filter(([role, id]) =>
+          !Object.hasOwn(mapping, role) && !Object.values(mapping).includes(id)));
+        const next = { ...draft, sheet: review.sheet, headerRow: review.headerRow, schema: inspection.schema,
+          columns, mapping: { ...confirmedMappings, ...mapping }, cutoff: 0, dateFromFilename: false, confirmed: false };
+        draft = M.source(next);
+        draftCalendar = C.ruleDefaults();
+        rememberDraft();
+        render();
+        notice('已选定「' + review.sheet + '」的日期、工序、班次和实际产量。请核对后保存来源。');
       },
       recommend: () => {
         if (!inspection) return fail(Error('请先识别当前文件表头。'));
@@ -746,23 +1403,43 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         document.getElementById(focusId)?.focus({ preventScroll: true });
       },
       update: (key, value) => {
+        if (key === 'filePath') return updateFileLocation(value);
+        if (key === 'sheet' && draft.kind === 'production') {
+          if (draft.sheet === value) return;
+          return run((token) => chooseProductionSheet(token, value), '正在识别所选工作表…');
+        }
         draft = { ...draft, [key]: value, confirmed: false };
         rememberDraft();
         if (['folder', 'sheet', 'headerRow'].includes(key)) {
-          if (key === 'folder' && guideStep) setGuideStep(guideSourceStep());
+          if (key === 'folder') {
+            productionWorkbook = null;
+            if (guideStep) setGuideStep(guideSourceStep());
+          }
           inspection = null;
           draft.columns = [];
           draft.mapping = {};
           draft.schema = '';
+          draft.uniqueColumns = [];
           rememberDraft();
           render();
         }
+      },
+      changeProductionMode: (mode) => {
+        if (draft?.kind !== 'production' || (mode === 'file') === Object.hasOwn(draft, 'filePath')) return;
+        const next = { ...draft, folder: '' };
+        if (mode === 'file') next.filePath = '';
+        else delete next.filePath;
+        productionWorkbook = null;
+        resetSourcePreview(next);
+        rememberDraft();
+        render();
       },
       newSource: (kind) =>
         run(async () => {
           await flush();
           dailyProductionOwner = null;
-          draft = M.freshSource(kind, 's-' + crypto.randomUUID());
+          advancedProduction = false;
+          draft = makeSourceDraft(kind);
           draftCalendar = C.ruleDefaults();
           if (guideStep) setGuideStep(guideSourceStep());
           inspection = null;
@@ -774,6 +1451,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         run(async () => {
           await flush();
           dailyProductionOwner = null;
+          advancedProduction = false;
           draft = structuredClone(config.sources.find((s) => s.id === id));
           draftCalendar = structuredClone(calendar.sources[id] || C.ruleDefaults());
           if (guideStep) setGuideStep(guideSourceStep());
@@ -784,17 +1462,16 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         }),
       pick: () =>
         run(async (token) => {
-          const response = await call('pick');
+          const singleFile = Object.hasOwn(draft, 'filePath');
+          const response = await call(singleFile ? 'pickProductionFile' : 'pick');
           if (token !== epoch || response.cancelled) return;
-          draft.folder = response.folder;
-          if (guideStep) setGuideStep(guideSourceStep());
-          draft.confirmed = false;
-          draft.columns = [];
-          draft.mapping = {};
-          draft.schema = '';
-          inspection = null;
-          files = [];
-          rememberDraft();
+          if (singleFile) {
+            if (!response.filePath) return;
+            updateFileLocation(response.filePath);
+          } else {
+            resetSourcePreview({ ...draft, folder: response.folder });
+            rememberDraft();
+          }
           render();
         }),
       scan: () =>
@@ -808,79 +1485,12 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
           notice(`找到${files.length}个文件；先核对表头。`);
         }),
       inspect: (name) =>
-        run(async (token) => {
-          await flush();
-          const data = await call('inspect', { sourceId: draft.id, draft, name });
-          if (token !== epoch) return;
-          inspection = data;
-          const previousColumns = new Set(draft.columns.map((column) => column.id));
-          const retained = data.columns.filter((column) => previousColumns.has(column.id));
-          const recognized = draft.schema && retained.length ? retained : data.columns;
-          if (!config.sources.some((s) => s.id === draft.id))
-            draftCalendar = C.suggested(draft, { ...data, columns: recognized }).rule;
-          draft = {
-            ...draft,
-            sheet: data.sheet,
-            headerRow: data.headerRow,
-            columns: recognized.map(({ id, label, type }) => ({ id, label, type })),
-            schema: data.schema,
-            mapping: M.reconcileMapping(draft, { ...data, columns: recognized }),
-            uniqueColumns: draft.uniqueColumns.filter((id) => recognized.some((column) => column.id === id)),
-            confirmed: false,
-          };
-          rememberDraft();
-          if (guideStep && draft.kind === 'defects') setGuideStep('columns');
-          render();
-          notice('已识别表头；请核对日期、数量、责任员工及报检人，再确认保存。');
-        }),
-      save: (confirmed) =>
-        run(async (token) => {
-          if (!confirmed) throw Error('请先勾选已核对表头与数量口径。');
-          const s = M.source({ ...draft, confirmed: true });
-          const rule = C.rule(draftCalendar);
-          if (s.kind === 'defects' && s.columns.some((c) => c.id === s.mapping.date && c.label.trim() === '判定时间') &&
-              rule.mode === 'check-time' && rule.dateBasis !== 'mapped' && rule.timeColumn !== s.mapping.date)
-            throw Error('请点击「改用判定时间」统一统计日期和班次时间，再保存来源。');
-          if (rule.mode === 'check-time' && !s.columns.some((c) => c.id === rule.timeColumn))
-            throw Error('请选择当前文件中的Check Date时间列。');
-          calendar = C.validate({ ...calendar, sources: { ...calendar.sources, [s.id]: rule } });
-          if (!client.change(CALENDAR, calendar)) throw Error('班次规则尚未就绪，未保存来源。');
-          config.sources = config.sources.filter((x) => x.id !== s.id).concat(s);
-          if (config.sharedAnalysis?.sourceId === s.id) config.sharedAnalysis = null;
-          if (config.quickExports[s.id]) {
-            try {
-              M.exportLayout(config.quickExports[s.id], s);
-            } catch {
-              delete config.quickExports[s.id];
-            }
-          }
-          if (s.kind === 'defects') {
-            const prior = config.dailyReports[s.id];
-            if (prior?.reasonColumn && !s.columns.some((column) => column.id === prior.reasonColumn)) {
-              config.dailyReports[s.id] = { ...prior, reasonColumn: '', sheetReasons: null, reasonGroups: [] };
-            }
-            config.activeSource = s.id;
-          }
-          else {
-            if (dailyProductionOwner?.draftId === s.id) {
-              const owner = dailyProductionOwner.sourceId;
-              config.dailyReports[owner] = {
-                ...M.dailyReport(config, owner), productionId: s.id,
-              };
-            } else config.productionSource = s.id;
-          }
-          dailyProductionOwner = null;
-          draft = s;
-          save();
-          rememberDraft();
-          await flush();
-          if (token !== epoch) return;
-          if (guideStep === 'mapping' || guideStep === 'columns') {
-            setGuideStep(files.length ? 'import' : 'scan');
-          }
-          render();
-          notice('来源配置已保存。请扫描并导入原文件，更新已导入的统计日期。');
-        }),
+        run((token) => inspectSource(token, name || (draft.kind === 'production' && draft.sheet
+          ? currentProductionWorkbook()?.name || '' : ''))),
+      save: (confirmed) => run(async (token) => {
+        if (!confirmed) throw Error('请先勾选已核对表头与数量口径。');
+        await commitSource(token);
+      }),
       importFiles: (name) =>
         run(async (token) => {
           await importSource(draft.id, token, name);
@@ -912,15 +1522,27 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         }),
     });
   }
-  async function importSource(id, token = epoch, name) {
+  function importRepeatNote(results) {
+    const sum = (key) => results.reduce((count, item) => count + (item[key] || 0), 0);
+    const duplicateFiles = sum('duplicateFiles');
+    const duplicateRows = sum('duplicateRows');
+    const matchingKeys = sum('matchingKeyRows');
+    return [
+      duplicateFiles && `跳过 ${fmt(duplicateFiles)} 个内容相同的文件。`,
+      duplicateRows && `${fmt(duplicateRows)} 行与已有记录重复，分析未重复计入。`,
+      matchingKeys && `${fmt(matchingKeys)} 行业务键相同，取最新批次。`,
+    ].filter(Boolean).join('');
+  }
+  async function importSource(id, token = epoch, name, pasted) {
     const saved = config.sources.find((s) => s.id === id);
     if (!saved?.confirmed) throw Error('请先核对并保存当前来源。');
     if (draft?.id === id && JSON.stringify(draft) !== JSON.stringify(saved))
       throw Error('来源还有修改，请核对并保存后再导入。');
     await flush();
-    const r = await call('import', {
+    const r = await call(pasted ? 'importProductionPaste' : 'import', {
       sourceId: id,
       ...(name ? { names: [name] } : {}),
+      ...pasted,
     });
     if (token !== epoch) return;
     const batch = r.files || r.results || [];
@@ -931,16 +1553,21 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     snapshot = null;
     plan = null;
     const imported = r.importedRows ?? r.rows ?? r.total ?? 0;
+    const repeats = importRepeatNote([r]);
     const failed = batch.filter((file) => file.error).length;
     if (!files.some((file) => file.error) && (imported > 0 || batch.some((file) => file.status === '跳过重复文件')))
       advanceGuide('import', 'analysis');
     render();
-    if (failed) {
-      fail(Error(`本次导入 ${imported} 行，${failed} 个文件未导入。请查看下方的文件提示和可用操作。`));
+    if (isSimpleProduction() && draft.id === id && failed) {
+      fail(Error(batch.find((file) => file.error).error));
+    } else if (isSimpleProduction() && draft.id === id) {
+      notice(repeats || '产量已导入。');
+    } else if (failed) {
+      fail(Error(`本次接收 ${imported} 行，${failed} 个文件未导入。${repeats}请查看下方的文件提示和可用操作。`));
     } else {
       const unassigned = batch.reduce((n, f) => n + (f.unassignedRows || 0), 0);
       const blanks = batch.reduce((n, f) => n + (f.blankDefectRows || 0), 0);
-      notice(`本次导入 ${imported} 行。${unassigned ? `${unassigned} 行未归班。` : ''}${
+      notice(`本次接收 ${imported} 行。${repeats}${unassigned ? `${unassigned} 行未归班。` : ''}${
         blanks ? `保留 ${blanks} 条不良项为空的记录。` : ''
       }逐文件结果见下方。`);
     }
@@ -1034,7 +1661,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       nameInput.value = current ? current.name : '';
       nameInput.setAttribute('style', 'max-width:220px');
       bar.append(nameInput);
-      bar.append(btn('保存', () => {
+      bar.append(btn('保存', () => run(async (token) => {
         const name = nameInput.value.trim();
         if (!name) throw Error('请先填写方案名称。');
         const columns = structuredClone(draftColumns);
@@ -1050,19 +1677,19 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         config.activeTemplateMap = current.id;
         save();
         dialog.close();
-        analyze();
-        notice(`已保存导出列映射「${name}」，可直接按原表导出。`);
-      }, true));
+        await analyze();
+        if (token === epoch && !pendingPeriod) notice(`已保存导出列映射「${name}」，可直接按原表导出。`);
+      }, null), true));
       if (current) {
-        bar.append(btn('删除此方案', () => {
+        bar.append(btn('删除此方案', () => run(async () => {
           maps = maps.filter((m) => m.id !== current.id);
           config.templateMaps = maps;
           config.activeTemplateMap = '';
           save();
           current = null;
           redraw();
-          analyze();
-        }));
+          await analyze();
+        }, null)));
       }
       bar.append(btn('取消', () => dialog.close()));
       content.append(bar);
@@ -1123,11 +1750,15 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     });
     return { columns, groupBy: fields.some((c) => c.id === issue) ? issue : 'date' };
   }
-  function exportQuick(layout) {
-    return run(async (token) => {
+  function exportQuick(layout, confirmedDay) {
+    const applied = result;
+    if (applied?.dateFallback && confirmedDay !== applied.dateFallback.date)
+      return confirmDisplayedDay(applied, (day) => exportQuick(layout, day));
+    return runExport('正在导出筛选结果 Excel…', async (token) => {
       const current = result;
       if (!current?.recordCount) throw Error('请先查询有结果的筛选范围。');
       await flush();
+      if (token !== epoch) return;
       const response = await call('exportQuickReport', {
         sourceId: current.sourceId,
         query: { ...current.query, range: 'custom', ...current.range },
@@ -1141,7 +1772,169 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         render();
       }
       notice('已导出 ' + fmt(response.recordCount) + ' 条，文件为 ' + response.fileName + '。');
-    }, '正在生成 Excel 目标表…');
+    });
+  }
+  function weeklyQualityDialog() {
+    const current = result;
+    const target = requestedRange(current)?.end;
+    if (!target) return fail(Error('请先查询不良记录。'));
+    const mapping = activeTemplateMap();
+    const dialog = el('dialog', undefined, 'lab-dialog lab-weekly-export');
+    const dateLabel = '选这一周中的任意一天';
+    let week = M.businessWeek(target);
+    const periodText = el('strong');
+    periodText.setAttribute('role', 'status');
+    const status = el('p', undefined, 'lab-muted');
+    status.setAttribute('role', 'status');
+    const progress = el('p', undefined, 'lab-export-progress');
+    progress.setAttribute('role', 'status');
+    progress.hidden = true;
+    let sending = false;
+    const cancel = btn('取消', () => dialog.close());
+    const submit = btn('导出 Excel', () => runExport('正在导出一周不良排行…', async (token) => {
+      if (!week || current !== result) throw Error('查询结果已变，请重新打开周排行。');
+      sending = true;
+      submit.disabled = cancel.disabled = dateField.lastChild.disabled = true;
+      status.textContent = '';
+      try {
+        await flush();
+        if (token !== epoch || !dialog.isConnected) return;
+        const response = await call('exportWeeklyQualityReport', {
+          sourceId: current.sourceId,
+          query: current.query,
+          revision: current.revision,
+          weekStart: week.start,
+          ...(mapping ? { templateMap: mapping.columns } : {}),
+        });
+        if (token !== epoch || !dialog.isConnected) return;
+        if (response.cancelled) {
+          status.textContent = '已取消保存，可以继续选日期。';
+          notice('已取消保存周排行。');
+          return;
+        }
+        dialog.close();
+        notice('已导出周排行 ' + fmt(response.quantity) + ' 个不良，' + fmt(response.recordCount) +
+          ' 条记录。文件为 ' + response.fileName + '。');
+      } finally {
+        sending = false;
+        cancel.disabled = dateField.lastChild.disabled = false;
+        if (dialog.isConnected) submit.disabled = !week;
+      }
+    }, { statusNode: progress, onError: (error) => {
+      if (dialog.isConnected) status.textContent = error.message;
+    } }), true);
+    const updateWeek = (day) => {
+      try {
+        week = M.businessWeek(day);
+        periodText.textContent = week.start + ' 至 ' + week.end + '（周一至周日）';
+        status.textContent = '';
+      } catch (error) {
+        week = null;
+        periodText.textContent = '';
+        status.textContent = error.message;
+      }
+      submit.disabled = !week;
+    };
+    updateWeek(target);
+    const dateField = field(dateLabel, target, updateWeek, 'date');
+    dialog.setAttribute('aria-label', '导出一周不良排行');
+    dialog.append(el('h3', '导出一周不良排行'), dateField, periodText,
+      el('p', '按判定时间 07:00 划分业务日，沿用当前的工序、判定原因等筛选。', 'lab-muted'),
+      el('p', 'Excel 包含责任人看原因、判定原因看责任人、责任工序看原因三个排行。', 'lab-muted'),
+      status);
+    const actions = el('div', undefined, 'lab-chart-actions');
+    actions.append(progress, submit, cancel);
+    dialog.append(actions);
+    dialog.oncancel = (event) => { if (sending) event.preventDefault(); };
+    dialog.onclose = () => dialog.remove();
+    root().append(dialog);
+    dialog.showModal();
+  }
+  function dailyReportsDialog() {
+    const applied = result;
+    if (!applied?.range?.end || !source()?.confirmed) return fail(Error('请先确认不良数据来源。'));
+    const requested = requestedRange(applied);
+    const range = requested.start === requested.end ? M.businessWeek(requested.end) : requested;
+    const dialog = el('dialog', undefined, 'lab-dialog');
+    const title = '批量导出每日日报';
+    dialog.setAttribute('aria-label', title);
+    const feedback = el('p', undefined, 'lab-export-progress');
+    feedback.hidden = true;
+    feedback.setAttribute('role', 'status');
+    const receipt = el('div');
+    const hint = el('p', '', 'lab-muted');
+    hint.setAttribute('role', 'status');
+    let running = false;
+    const from = field('开始业务日', range.start, validate, 'date');
+    const to = field('结束业务日', range.end, validate, 'date');
+    const dates = el('div', undefined, 'lab-fields');
+    dates.append(from, to);
+    const inputs = [from.lastChild, to.lastChild];
+    const cancel = btn('关闭', () => dialog.close());
+    const save = btn('导出日报 ZIP', async () => {
+      const requested = validate();
+      if (!requested || running || result !== applied) return;
+      running = true;
+      for (const control of [...inputs, cancel, save]) control.disabled = true;
+      try {
+        await runExport('正在按天生成常用工序日报…', async (token) => {
+          await flush();
+          if (token !== epoch || result !== applied) return;
+          const mapping = activeTemplateMap();
+          const response = await call('exportDailyReports', {
+            sourceId: applied.sourceId, revision: applied.revision,
+            query: { ...applied.query, range: 'custom', ...requested },
+            ...(mapping ? { templateMap: mapping.columns } : {}),
+          });
+          if (token !== epoch || !dialog.isConnected) return;
+          if (response.cancelled) {
+            receipt.textContent = '已取消保存。';
+            return;
+          }
+          const reports = response.reports || [];
+          const skipped = response.skipped || [];
+          const noticeText = reports.length
+            ? '已保存 ' + response.fileName + '，共 ' + fmt(reports.length) + ' 份日报。'
+            : '所选日期没有符合规则的不良，未生成日报。';
+          receipt.replaceChildren(el('p', noticeText));
+          if (skipped.length) {
+            const list = el('ul');
+            for (const item of skipped) list.append(el('li', item.date + ' ' + item.reason));
+            const details = el('details');
+            details.append(el('summary', '未生成 ' + fmt(skipped.length) + ' 天'), list);
+            details.open = !reports.length;
+            receipt.append(details);
+          }
+          notice(noticeText);
+        }, { statusNode: feedback, onError: (error) => { receipt.textContent = error.message; } });
+      } finally {
+        running = false;
+        for (const control of [...inputs, cancel, save]) control.disabled = false;
+        validate();
+      }
+    }, true);
+    function validate() {
+      const [start, end] = inputs.map((input) => input.value);
+      const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
+      const valid = Number.isFinite(days) && days >= 1 && days <= 31;
+      hint.textContent = valid ? '所选范围共 ' + fmt(days) + ' 天。' : '请选择有序的开始和结束业务日，每次最多 31 天。';
+      save.disabled = running || !valid;
+      return valid ? { start, end } : null;
+    }
+    for (const input of inputs) input.addEventListener('input', () => {
+      receipt.replaceChildren();
+      validate();
+    });
+    const actions = el('div', undefined, 'lab-chart-actions');
+    actions.append(cancel, save);
+    dialog.append(el('h3', title), dates, hint,
+      el('p', '沿用当前筛选和常用工序规则。按判定时间 07:00 划分业务日，有匹配记录的每一天生成一份 Excel。', 'lab-muted'),
+      feedback, receipt, actions);
+    dialog.oncancel = (event) => { if (running) event.preventDefault(); };
+    dialog.onclose = () => dialog.remove();
+    root().append(dialog);
+    validate();
+    dialog.showModal();
   }
   function editQuickLayout() {
     const current = source(), layout = quickLayout(current);
@@ -1206,7 +1999,45 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     root().append(dialog);
     dialog.showModal();
   }
+  function openEmployeeAnalysis() {
+    const report = result;
+    if (!report?.range || !report.recordCount) return;
+    const scope = {
+      sourceId: report.sourceId, period: report.period || period(), revision: report.revision,
+      query: M.query({ ...report.query, range: 'custom', ...report.range }),
+      ...(activeTemplateMap() ? { templateMap: activeTemplateMap().columns } : {}),
+    };
+    const filterText = scope.query.filters.map((filter) => {
+      const label = window.BIFieldLabels.field(report, filter.field,
+        M.labels[filter.field] || source().columns.find((column) => column.id === filter.field)?.label || filter.field);
+      const examples = filter.values.slice(0, 4).map((value) => value || '空白').join('、');
+      const overflow = filter.values.length > 4 ? ' 等 ' + filter.values.length + ' 项' : '';
+      return [label, operatorLabels[filter.op], examples + overflow].filter(Boolean).join(' ');
+    }).join('；');
+    const guide = guideStep === 'staffAnalysis' ? {
+      opened: () => advanceGuide('staffAnalysis', 'staffOwner'),
+      point: (node, step) => {
+        if (guideStep !== step || !node) return;
+        pointGuide(node);
+        node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      },
+      ownerSelected: () => advanceGuide('staffOwner', 'staffPoint'),
+      detailOpened: () => advanceGuide('staffPoint', 'staffDone'),
+      exit: () => { setGuideStep(null); document.querySelector?.('.lab-live-guide')?.remove(); },
+      restore: () => {
+        if (['staffOwner', 'staffPoint', 'staffDone'].includes(guideStep)) {
+          setGuideStep(guideStep === 'staffDone' ? null : 'staffAnalysis');
+          render();
+        }
+      },
+    } : undefined;
+    return window.openEmployeeAnalysis({
+      host: root(), request: (action, input) => call(action, { ...scope, ...input }),
+      report: { ...report, period: scope.period }, filterText, el, btn, guide,
+    });
+  }
   function renderAnalysis(body) {
+    body.className = 'lab-analysis-page';
     if (!source()) {
       body.append(
         el('h3', '先导入 BI 数据'),
@@ -1216,30 +2047,95 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       return;
     }
     const top = el('div', undefined, 'lab-analysis-top');
-    const periodTabs = el('nav', undefined, 'lab-tabs lab-periods');
-    periodTabs.setAttribute('aria-label', '汇总周期');
-    for (const [id, label] of Object.entries(periods)) {
-      const b = btn(label, () => switchTab(id));
-      b.setAttribute('aria-current', String(period() === id));
-      periodTabs.append(b);
+    const periodWrap = el('div', undefined, 'period-switch-wrap');
+    const selectPeriod = (id) => switchTab(id, M.calendarRange(id));
+    const periodTabs = window.PeriodSwitch?.create({
+      label: '汇总周期', selected: period(), onSelect: selectPeriod, motionKey: 'bi',
+    });
+    if (periodTabs) periodWrap.append(periodTabs);
+    else {
+      const fallback = el('nav', undefined, 'lab-tabs lab-periods');
+      fallback.setAttribute('aria-label', '汇总周期');
+      for (const [id, label] of Object.entries(periods)) {
+        const b = btn(label, () => selectPeriod(id));
+        b.setAttribute('data-period', id);
+        b.setAttribute('aria-current', String(period() === id));
+        fallback.append(b);
+      }
+      periodWrap.append(fallback);
     }
+    const previousRange = M.calendarRange(period(), true);
+    const isPrevious = view().range === previousRange;
+    const [priorLabel, currentLabel] = {
+      day: ['上一日', '本日'], week: ['上一周', '本周'], month: ['上一月', '本月'],
+    }[period()];
+    const missingRange = result?.range && result.coverage?.days === 0 &&
+      (result.range.start === result.range.end || M.calendarRangeEnd(result.query?.range));
+    const practiceLatest = missingRange && result.query.range === previousRange && guideStep === 'historyYesterday';
+    const previousButtonRange = practiceLatest ? 'latest' : isPrevious ? M.calendarRange(period()) : previousRange;
+    const dayButton = btn(practiceLatest ? '用最新数据练习' : isPrevious ? '返回' + currentLabel : priorLabel,
+      () => switchTab(period(), previousButtonRange, true));
+    dayButton.id = 'labFindYesterday';
+    dayButton.className += ' period-previous';
+    dayButton.setAttribute('aria-pressed', String(isPrevious && !practiceLatest));
+    periodWrap.append(markGuide(dayButton, 'historyYesterday'));
+    const span = result?.range;
+    const fallback = result?.dateFallback;
+    const context = el('span', span ? (span.start === span.end ? span.start : span.start + ' 至 ' + span.end) +
+      (fallback ? '（已回查）' : '') :
+      readingAnalysis ? '正在查询…' : '', 'period-switch-context');
+    context.id = 'labPeriodContext';
+    periodWrap.append(context);
+    if (fallback) {
+      const target = btn('查看目标日', () => readExactDay(fallback.requestedDate));
+      target.title = '按选择的业务日查询 ' + fallback.requestedDate;
+      periodWrap.append(target);
+    }
+    if (result?.range && period() !== 'day') {
+      const latest = result.latestMatchingDay;
+      const covered = result.latestCoveredDay;
+      if (latest) {
+        const report = result;
+        const day = btn('最近有记录 ' + latest, () => openRows(report, latest, [], { start: latest, end: latest }));
+        day.title = '查看该业务日符合当前筛选的逐条记录';
+        periodWrap.append(day);
+      } else if (covered) {
+        periodWrap.append(el('span', '最近已导入 ' + covered, 'period-switch-context'));
+      }
+    }
+    const usual = btn('常用工序规则', () => run(async () => {
+      const id = config.activeSource;
+      const next = usualSources.includes(id) ? usualSources.filter((sourceId) => sourceId !== id) :
+        [...usualSources.filter((sourceId) => config.sources.some((item) => item.id === sourceId)), id];
+      if (!client.change(REPORT_SCOPE, { sources: next })) throw Error('常用工序规则尚未就绪。');
+      usualSources = next;
+      page = 1;
+      await analyze();
+    }));
+    usual.classList.add('period-rule-toggle');
+    usual.setAttribute('aria-pressed', String(usualSources.includes(config.activeSource)));
+    usual.title = '将每日导表的责任工序和判定原因配对应用到日、周、月分析';
+    periodWrap.append(usual);
     const sourceBar = el('div', undefined, 'lab-source-context');
+    sourceBar.id = 'labAnalysisSource';
     sourceBar.append(markGuide(select(
       '分析来源',
       config.sources.filter((s) => s.kind === 'defects').map((s) => [s.id, s.name]),
       config.activeSource,
       (id) => run(async () => {
+        drillQuery = null;
         config.activeSource = id;
-        if (templateGuide && guideStep.startsWith('template')) {
-          templateGuide.selected = null;
-          setGuideStep('templateSource');
-        }
+        if (guideStep === 'analysisSource' && id === draft?.id) setGuideStep('dates');
+        else if (guideStep && ['filter', 'template', 'staff'].includes(guideMode)) setGuideStep('dates');
         save();
         await analyze();
       }),
-    ), 'templateSource'));
-    top.append(periodTabs, sourceBar);
-    body.append(top);
+    ), 'analysisSource'));
+    top.append(periodWrap, sourceBar);
+    const content = el('div');
+    content.id = 'labAnalysisContent';
+    body.append(top, content);
+    body = content;
     const advanced = disclosure('详细配置', 'lab-advanced');
     const toolbar = el('div', undefined, 'lab-filterbar');
     toolbar.append(
@@ -1261,46 +2157,58 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     const sourceTools = el('div', undefined, 'lab-config-actions');
     sourceTools.append(
       btn(
-        '读取下载目录',
+        '刷新数据',
         () =>
           run(async (token) => {
+            const imports = [];
             for (const id of [config.activeSource, config.productionSource].filter(Boolean)) {
               const r = await call('import', { sourceId: id });
               if (token !== epoch) return;
+              imports.push(r);
               if (r.files?.some((f) => f.error))
-                return showImportErrors(id, r.files, '部分文件未导入，请核对下方逐文件结果。');
+                return showImportErrors(id, r.files, '部分文件未导入。' + importRepeatNote(imports) + '请核对下方逐文件结果。');
             }
             snapshot = null;
             await analyze();
+            const repeats = importRepeatNote(imports);
+            if (token === epoch && repeats) notice([message, repeats].filter(Boolean).join(' '));
           }),
         true,
       ),
     );
     const q = view(),
-      filters = el('section', undefined, 'lab-analysis-filters'),
-      range = el('div', undefined, 'lab-filterbar');
+      filters = disclosure('筛选条件', 'lab-analysis-filters'),
+      filterBody = el('div', undefined, 'lab-analysis-filter-body'),
+      range = el('div', undefined, 'lab-filterbar lab-analysis-date-filters');
     const changeRange = (patch) => {
       updateView(patch);
       result = null;
       notice('日期条件已修改，点击查询更新结果。');
       render();
     };
-    filters.setAttribute('aria-label', '日期与筛选');
+    const rangeOptions = [
+      ['latest', '最新一天'],
+      ['calendarDay', '每日（优先昨天，缺数回查）'],
+      ['calendarWeek', '本周（截至电脑日期前一天）'],
+      ['calendarMonth', '本月（截至电脑日期前一天）'],
+      ['yesterday', '上一日'],
+      ['previousWeek', '上一周'],
+      ['previousMonth', '上一月'],
+      ['recent7', '近7天'],
+      ['recent14', '近14天'],
+      ['recent30', '近30天'],
+      ['recent8w', '近8周'],
+      ['recent6m', '近6月'],
+      ['week', '最新数据所在周'],
+      ['month', '最新数据所在月'],
+      ['all', '全部'],
+      ['custom', '自定义'],
+    ];
+    const queryButton = btn('查询', () => run(() => analyze({ guideQuery: true })), true);
     range.append(
       select(
         '时间范围',
-        [
-          ['latest', '最新一天'],
-          ['recent7', '近7天'],
-          ['recent14', '近14天'],
-          ['recent30', '近30天'],
-          ['recent8w', '近8周'],
-          ['recent6m', '近6月'],
-          ['week', '最新数据所在周'],
-          ['month', '最新数据所在月'],
-          ['all', '全部'],
-          ['custom', '自定义'],
-        ],
+        rangeOptions,
         q.range,
         (value) => changeRange({ range: value }),
       ),
@@ -1310,10 +2218,10 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
             field('结束日期', q.end, (value) => changeRange({ end: value }), 'date'),
           ]
         : []),
-      markGuide(btn('查询', () => run(analyze), true),
-        ['filterRange', 'templateRange'].includes(guideStep) ? guideStep : 'analysis'),
+      queryButton,
     );
-    filters.append(range);
+    filterBody.append(range);
+    markGuideDisclosure(filters, 'dates', queryButton);
     const quick = el('div', undefined, 'lab-quick-filters');
     quick.setAttribute('aria-label', '常用列筛选');
     const reset = btn('重置本面板', () =>
@@ -1322,38 +2230,141 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         await analyze();
       }),
     );
-    const reason = filterGuideColumn();
-    for (const field of ['process', reason?.id || 'defect']) {
-      if (field !== reason?.id && !source().mapping[field]) continue;
-      const label = field === reason?.id ? reason.label : window.BIFieldLabels.field(result, field, M.labels[field]);
-      const filters = q.filters.filter((f) => f.field === field);
-      const count =
-        filters.length === 1 && filters[0].op === 'in' ? filters[0].values.length : null;
-      quick.append(
-        btn(`${label} · ${count ? `已选 ${count} 项` : filters.length ? '有条件' : '全部'} ▾`, () =>
-          run(() => openFilter({ field })),
-        ),
-      );
+    const current = source();
+    const ref = drillQuery ? null : panels.reference();
+    let sharedRules = [];
+    let sharedBindingFailed = false;
+    if (ref?.from) {
+      try {
+        sharedRules = inheritedFilters();
+      } catch {
+        sharedBindingFailed = true;
+      }
     }
-    if (['filterOpen', 'templateFilter'].includes(guideStep)) {
-      const column = filterGuideColumn();
-      quick.append(markGuide(btn(column ? '筛选判定原因' : '筛选不良项', () =>
-        run(() => openFilter({ field: column?.id || 'defect', guided: true })), true), guideStep));
+    const guideColumns = guideFilterColumns(current);
+    if (guideMode === 'history' && result?.breakdown) {
+      guideColumns.process = result.breakdown.processField;
+      guideColumns.reason = result.breakdown.reasonField;
     }
-    quick.append(
-      markGuide(btn('添加筛选', () => run(openFilter)), 'filter'),
-    );
-    sourceTools.append(reset);
+    const pinned = quickFilterFields(current, q);
+    const guidedColumn = ['process', 'reason'].includes(guideStep) ? guideColumns[guideStep] : undefined;
+    let guidedControl = null;
+    const visible = new Set([...pinned, guidedColumn]);
+    const represented = new Set();
+    const fields = M.analysisColumns(current);
+    const byId = new Map(fields.map((column) => [column.id, column]));
+    for (const id of visible) {
+      const column = byId.get(id);
+      if (!column) continue;
+      const matching = q.filters.map((rule, index) => ({ rule, index }))
+        .filter(({ rule }) => filterColumn(rule.field, current) === id);
+      const active = matching[0];
+      const inherited = sharedRules.some((rule) => filterColumn(rule.field, current) === id);
+      const label = column.label;
+      let suffix = inherited ? '引用' + periods[ref.from] + ' ▾' : '全部 ▾';
+      if (active) {
+        represented.add(active.index);
+        const { rule } = active;
+        const summary = operatorLabels[rule.op];
+        const selected = rule.values.length;
+        const examples = rule.values.slice(0, 2).map((value) => value || '空白').join('、');
+        suffix = rule.op === 'in' ? `已选 ${selected} 项 ▾` :
+          [summary, examples + (selected > 2 ? ` 等 ${selected} 项` : '')].filter(Boolean).join(' · ');
+      }
+      const field = active?.rule.field || (id === current.mapping.process ? 'process' : id);
+      const control = btn(`${label} · ${suffix}`, () => run(() => openFilter({
+        field,
+        label,
+        pinField: id,
+        ...(matching.length > 1 ? { editIndex: active.index } : {}),
+        guided: id === guidedColumn ? guideStep : null,
+      })));
+      control.setAttribute('aria-label', '筛选 ' + label);
+      control.setAttribute('data-filter-field', id);
+      control.setAttribute('aria-haspopup', 'dialog');
+      if (active || inherited) {
+        control.className += ' lab-pinned-filter-active';
+        control.title = active
+          ? [label, operatorLabels[active.rule.op], active.rule.values.slice(0, 5).map((value) => value || '空白').join('、')]
+            .filter(Boolean).join(' · ')
+          : '当前跟随' + periods[ref.from] + '，可再设置本周期条件。';
+      }
+      if (id === guidedColumn) guidedControl = control;
+      quick.append(control);
+    }
+    const pickFields = btn('添加表头', () => editQuickFilterFields(pickFields));
+    pickFields.setAttribute('data-filter-pin-settings', '');
+    pickFields.setAttribute('aria-haspopup', 'dialog');
+    pickFields.disabled = !byId.size;
+    quick.append(pickFields);
+    const addFilter = btn('组合筛选', () => ['process', 'reason'].includes(guideStep) && guideTarget === addFilter
+      ? run(() => openFilter({ guided: guideStep }))
+      : openCombinedFilters());
+    if (['process', 'reason'].includes(guideStep))
+      markGuideDisclosure(filters, guideStep, guidedControl || addFilter);
+    const filterActions = el('div', undefined, 'lab-config-actions lab-analysis-filter-actions');
+    filterActions.append(addFilter, reset);
+    filterBody.append(el('p', '同一表头勾选多个值时匹配任一值。不同条件同时满足，应用到图表与日报。', 'lab-muted'));
     if (source().sheet?.trim().toLowerCase() === 'container') {
-      sourceTools.append(check('忽略未判定且原因空白', q.ignorePendingDecisions !== false,
+      filterActions.append(check('忽略未判定且原因空白', q.ignorePendingDecisions !== false,
         (enabled) => run(async () => {
           updateView({ ignorePendingDecisions: enabled });
           await analyze();
         })));
     }
-    filters.append(quick);
+    if (drillQuery) {
+      const override = el('div', undefined, 'lab-filter-reference');
+      override.append(el('span', '首页明细筛选', 'lab-muted'),
+        btn('返回周期筛选', () => run(async () => {
+          drillQuery = null;
+          page = 1;
+          await analyze();
+        })));
+      filterBody.append(override);
+    } else if (ref) {
+      const references = el('div', undefined, 'lab-filter-reference');
+      const picker = select('引用筛选', [['', '不引用'], ...ref.options.map((id) => [id, periods[id]])],
+        ref.from, (id) => run(async () => {
+          try {
+            panels.setReference(id);
+          } catch (e) {
+            render();
+            throw e;
+          }
+          page = 1;
+          await analyze();
+          document.getElementById('labFilterReference')?.focus();
+        }));
+      picker.lastChild.id = 'labFilterReference';
+      picker.lastChild.disabled = !ref.options.length;
+      references.append(picker);
+      if (ref.usedBy.length) {
+        references.append(el('span', ref.usedBy.map((id) => periods[id]).join('、') +
+          '正在引用本页筛选', 'lab-muted'));
+      } else if (ref.from) {
+        const label = periods[ref.from];
+        const details = disclosure('已引用' + label + '筛选 · ' + ref.count + ' 条', 'lab-options lab-linked-filters');
+        const list = el('ul');
+        for (const rule of sharedRules) {
+          const name = byId.get(filterColumn(rule.field, current))?.label ||
+            window.BIFieldLabels.field(result, rule.field, M.labels[rule.field] || rule.field);
+          const values = rule.values.map((value) => value || '空白');
+          list.append(el('li', [name, operatorLabels[rule.op], values.slice(0, 5).join('、') +
+            (values.length > 5 ? ' 等 ' + values.length + ' 项' : '')].filter(Boolean).join(' · ')));
+        }
+        if (sharedBindingFailed) {
+          list.append(el('li', '请到' + label + '检查已引用条件的表头。'));
+        }
+        if (!list.children.length) list.append(el('li', '源周期还没有筛选条件。'));
+        details.append(list, btn('编辑' + label + '筛选', () => switchTab(ref.from)));
+        references.append(details);
+      }
+      filterBody.append(references);
+    }
+    filterBody.append(quick);
     const chips = el('div', undefined, 'lab-filter-chips');
     q.filters.forEach((f, index) => {
+      if (represented.has(index)) return;
       const label = window.BIFieldLabels.field(
         result,
         f.field,
@@ -1372,35 +2383,87 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       chip.append(edit, remove);
       chips.append(chip);
     });
-    if (q.filters.length) filters.append(chips);
+    if (chips.children.length) filterBody.append(chips);
+    filterBody.append(filterActions);
+    const allRules = [...q.filters, ...sharedRules];
+    const dateRange = result?.range || (q.range === 'custom' ? q : null);
+    const dateText = dateRange?.start && dateRange.end
+      ? dateRange.start === dateRange.end ? dateRange.start : dateRange.start + ' 至 ' + dateRange.end
+      : rangeOptions.find(([id]) => id === q.range)?.[1];
+    const ruleCaptions = allRules.map((rule) => {
+      const label = byId.get(filterColumn(rule.field, current))?.label ||
+        window.BIFieldLabels.field(result, rule.field, M.labels[rule.field] || rule.field);
+      const values = rule.values.slice(0, 2).map((value) => value || '空白').join('、');
+      return [label, operatorLabels[rule.op], values + (rule.values.length > 2 ? ' 等 ' + rule.values.length + ' 项' : '')]
+        .filter(Boolean).join(' ');
+    });
+    const refCaption = drillQuery ? '首页明细' : ref?.from
+      ? (sharedBindingFailed ? '引用' + periods[ref.from] + '的条件需核对' : '引用' + periods[ref.from])
+      : '';
+    const summaryParts = [dateText, refCaption, ...ruleCaptions].filter(Boolean);
+    const selectedSummary = el('span', summaryParts.join(' · '), 'lab-selected-filters');
+    selectedSummary.id = 'labSelectedFilters';
+    selectedSummary.title = selectedSummary.textContent;
+    const filtersSummary = filters.children[0];
+    filtersSummary.setAttribute('aria-label', '筛选条件');
+    filtersSummary.setAttribute('aria-describedby', selectedSummary.id);
+    filtersSummary.append(selectedSummary);
+    filters.append(filterBody);
     body.append(filters);
     const scheme = el('div');
     panels.toolbar(scheme);
     advanced.append(
-      configurationGroup('数据与统计口径', '选择产量来源、重新读取文件或重置本周期的筛选和图表设置。', toolbar, sourceTools),
-      configurationGroup('分析方案与板块', '切换、分享方案，或添加独立的分析板块。', scheme),
+      configurationGroup('数据与统计口径', '选择产量来源或重新读取文件。', toolbar, sourceTools),
+      configurationGroup('分析方案与板块', '切换、分享方案，或添加独立的分析板块。', scheme,
+        btn('添加分析内容', panels.quickAdd)),
     );
+    if (current.columns.length) {
+      const station = M.stationColumn(current);
+      const stationTools = el('div', undefined, 'lab-filterbar');
+      const stationSelect = select('工位编码列', [
+        ['', '自动识别'], ...current.columns.map((column) => [column.id, column.label]),
+      ], current.stationColumn || '', (id) => run(async () => {
+        const next = M.source({ ...current, stationColumn: id });
+        config.sources = config.sources.map((item) => item.id === current.id ? next : item);
+        if (draft?.id === current.id) {
+          if (next.stationColumn && draft.columns.some((column) => column.id === next.stationColumn))
+            draft.stationColumn = next.stationColumn;
+          else delete draft.stationColumn;
+        }
+        save();
+        await analyze();
+      }));
+      stationTools.append(stationSelect);
+      const stationNote = station
+        ? `当前读取「${station.label}」。例如 HW3-MPO-5F-01 可拆出洪湾、3栋、MPO、5F、01。`
+        : '可选择含工位编码的原表列，再到「添加表头」固定工位字段。';
+      advanced.append(configurationGroup('工位识别', stationNote, stationTools));
+    }
     advanced.children[0].append(el('small', '数据口径、分析方案、图表设置', 'lab-muted'));
     const reportActions = el('div', undefined, 'lab-result-actions');
     const exports = disclosure('报表与导出', 'lab-export-actions');
-    const exportButtons = el('div', undefined, 'lab-config-actions');
-    exports.append(exportButtons);
+    const exportGroups = el('div', undefined, 'lab-export-groups');
+    const excelActions = el('div', undefined, 'lab-config-actions');
+    const chartActions = el('div', undefined, 'lab-config-actions');
+    exportGroups.append(
+      configurationGroup('Excel 表格', '设置明细列，或沿用原表的格式与表头对应关系。', excelActions),
+      configurationGroup('横向 A4 图表', '加入图表后，到横向 A4 报告预览和打印。', chartActions),
+    );
+    exports.append(exportGroups);
     if (result?.recordCount > 0) {
-      const summary = el('strong', fmt(result.recordCount) + ' 条命中', 'lab-result-total');
-      if (result.ignoredPending) summary.append(el('small', '已忽略未判定 ' + fmt(result.ignoredPending) + ' 条'));
-      reportActions.append(summary, btn('每日导表配置', dailyReportDialog), markGuide(btn('快捷导出 Excel', () => exportQuick(quickLayout(source())), true),
-        guideStep === 'filterReview' && !result.canExportOriginalReport ? 'filterReview' : 'quickExport'), exports);
-      exportButtons.append(btn('编辑导出表头', editQuickLayout));
-      body.append(reportActions);
+      const quickExport = btn('快捷导出 Excel', () => exportQuick(quickLayout(source())), true);
+      if (!result.canExportOriginalReport && guideMode === 'filter') markGuide(quickExport, 'filterReview');
+      reportActions.append(quickExport, markGuide(btn('责任人分析', openEmployeeAnalysis), 'staffAnalysis'),
+        markGuide(btn('每日导表配置', dailyReportDialog), 'templateSettings'), exports);
+      excelActions.append(btn('编辑导出表头', editQuickLayout), btn('导出一周不良排行', weeklyQualityDialog));
     }
-    body.append(advanced);
     const settings = el('div', undefined, 'lab-filterbar');
     settings.append(
       select(
         '分析维度',
         [
           ...M.dimensions.map((k) => [k, window.BIFieldLabels.field(result, k, M.labels[k])]),
-          ...source().columns.map((c) => [c.id, c.label]),
+          ...fields.map((c) => [c.id, c.label]),
         ],
         q.dimension,
         (value) =>
@@ -1452,59 +2515,101 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     );
     advanced.append(configurationGroup('图表设置', '用于当前分析页。报告中的每张图表可以单独调整。', settings));
     if (!result) {
-      body.append(el('p', '选择条件后点击查询。', 'lab-empty'));
+      body.append(el('p', busy ? '正在读取分析结果…' : '展开「筛选条件」，选择范围后点击查询。', 'lab-empty'), advanced);
       return;
     }
     if (result.empty) {
       body.append(el('p', result.message, 'lab-empty'));
       panels.mount(body, result);
+      body.append(advanced);
+      if (current.confirmed) {
+        const actions = el('div', undefined, 'lab-result-actions');
+        actions.append(btn('每日导表配置', dailyReportDialog), btn('批量导出每日日报', dailyReportsDialog),
+          btn('导出综合日报 Excel', () => openDailyA4(result, true)),
+          btn('自选工序 A4 日报', () => openDailyA4(result)));
+        if (M.dailyReport(config, current.id).fiveProcessPreset)
+          actions.append(btn(usualExportLabel(), () => exportOriginal()));
+        body.append(actions);
+      }
       return;
     }
-    const cards = el('div', undefined, 'lab-metrics');
-    for (const [name, value, help] of [
-      ['记录条数', fmt(result.recordCount), '同一条记录可包含多个不良数量'],
+    const cards = el('div', undefined, 'lab-metrics lab-analysis-metrics');
+    const comparison = result.comparison;
+    const comparisonDate = comparison.start && comparison.end
+      ? comparison.start === comparison.end ? comparison.start : `${comparison.start} 至 ${comparison.end}`
+      : '上期';
+    const calendarDay = Boolean(result.dateFallback) || ['calendarDay', 'yesterday'].includes(result.query?.range);
+    const reference = calendarDay && Number.isFinite(comparison.quantity)
+      ? ` · 对比日 ${comparisonDate} ${fmt(comparison.quantity)}`
+      : '';
+    for (const [name, value, help, metric] of [
+      ['记录条数', fmt(result.recordCount),
+        result.ignoredPending ? '已忽略未判定 ' + fmt(result.ignoredPending) + ' 条' : '同一条记录可包含多个不良数量'],
       [
         result.metricLabel,
-        fmt(result.quantity),
-        result.comparison.change === null
-          ? '当前或前等长区间覆盖不足'
-          : `比前等长区间 ${result.comparison.change >= 0 ? '+' : ''}${fmt(result.comparison.change)}`,
+        missingRange ? '—' : fmt(result.quantity),
+        missingRange ? '所选日期缺少已导入的数据' + reference : comparison.change === null
+          ? (comparison.reason || '当前或对比区间覆盖不足') + reference
+          : `较${comparisonDate} ${comparison.change >= 0 ? '+' : ''}${fmt(comparison.change)}`,
+        'quantity',
       ],
       ['匹配产量', fmt(result.production), '日期＋工序＋班次'],
-      ['不良率', pct(result.rate.value), result.rate.reason || '不良件数合计 ÷ 对应产量合计'],
+      ['不良率', pct(result.rate.value), result.rate.reason || '不良件数合计 ÷ 对应产量合计', 'rate'],
     ]) {
       const c = el('section', undefined, 'lab-metric');
+      if (metric) c.setAttribute('data-metric', metric);
       c.append(el('span', name), el('strong', value), el('small', help));
       cards.append(c);
     }
     if (panels.showSummary()) body.append(cards);
-    renderBreakdown(body, result);
+    history.render(body, {
+      scopeKey: JSON.stringify([result.sourceId, result.revision, result.range, result.query,
+        activeTemplateMap()?.columns]),
+      report: result,
+    });
+    panels.mount(body, result);
+    body.append(advanced);
+    const ratePeaks = peakRatePeriods(result.trend);
+    const processPeaks = result.breakdown?.processField
+      ? highest(result.breakdown.groups, (group) => group.key ? group.quantity : null) : [];
+    const addChartButton = btn('加入当前图表到报告', () => addChart());
+    chartActions.append(addChartButton, btn('按不良项拆分加入报告', () => chooseDefects()));
+    if (!result.recordCount) {
+      if (result.range?.start) reportActions.append(btn('每日导表配置', dailyReportDialog));
+      reportActions.append(exports);
+    }
+    if (result.range?.start && (result.breakdown?.processField || current.confirmed && !result.recordCount)) {
+      reportActions.append(btn('导出综合日报 Excel', () => openDailyA4(result, true), true));
+      excelActions.append(btn('自选工序 A4 日报', () => openDailyA4(result)));
+    }
+    if (current.confirmed && result.range?.end)
+      reportActions.append(btn('批量导出每日日报', dailyReportsDialog));
+    let originalExport;
+    const dailySettings = M.dailyReport(config, source().id);
+    if ((result.canExportOriginalReport || M.usesBuiltInDaily(dailySettings)) &&
+        (result.recordCount > 0 ||
+        (result.range?.start && (dailySettings.reportBuilder || dailySettings.fiveProcessPreset)))) {
+      originalExport = btn(dailySettings.fiveProcessPreset ? usualExportLabel() : '按原表导出 Excel',
+        () => exportOriginal(undefined, guideMode === 'template'));
+      (dailySettings.fiveProcessPreset && result.recordCount > 0 ? reportActions : excelActions).append(originalExport);
+    }
+    const currentMap = activeTemplateMap();
+    const templateMapping = btn(currentMap ? `更改导出列映射（${currentMap.name}）` : '配置导出列映射',
+      () => templateMapDialog());
+    excelActions.append(templateMapping);
+    markGuideDisclosure(exports, 'export', addChartButton);
+    if (guideMode === 'template' || originalExport)
+      markGuideDisclosure(exports, 'filterReview', originalExport || templateMapping);
+
+    body.append(reportActions);
+    renderAnalysisHighlights(body, result, ratePeaks, processPeaks);
+    renderBreakdown(body, result, processPeaks);
     if (result.warnings.length) {
       const warning = disclosure('统计口径与数据覆盖', 'lab-warning');
       warning.children[0].textContent = `统计口径与数据覆盖（${result.warnings.length} 条）`;
       result.warnings.forEach((x) => warning.append(el('p', x)));
       body.append(warning);
     }
-    const chartActions = el('div', undefined, 'lab-chart-actions');
-    chartActions.append(
-      markGuide(btn('加入当前图表到报告', () => addChart()), 'export'),
-      btn('按不良项拆分加入报告', () => chooseDefects()),
-    );
-    if (!result.recordCount) {
-      reportActions.append(exports);
-      body.append(reportActions);
-    }
-    if (guideStep === 'export' || guideStep === 'filterReview') exports.open = true;
-    if (result.recordCount > 0 && result.canExportOriginalReport) {
-      exportButtons.append(markGuide(btn('按原表导出 Excel', () => exportOriginal()),
-        guideStep === 'filterReview' ? 'filterReview' : 'export'));
-    }
-    exportButtons.append(chartActions);
-    const currentMap = activeTemplateMap();
-    exportButtons.append(btn(currentMap ? `更改导出列映射（${currentMap.name}）` : '配置导出列映射',
-      () => templateMapDialog()));
-
-    panels.mount(body, result);
     const summary = el('details', undefined, 'lab-panel'),
       summaryScroll = el('div', undefined, 'lab-table-scroll'),
       summaryTable = el('table'),
@@ -1530,6 +2635,10 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         const cell = el('td', x);
         if (index === 1 && p.start && p.quantity != null) {
           cell.replaceChildren(btn(x, () => openRows(result, p.label, [], p)));
+        }
+        if (index === 3 && ratePeaks.includes(p)) {
+          cell.className = 'lab-peak-cell rate';
+          cell.append(highlightLabel(ratePeaks.length > 1 ? '并列最高' : '范围内最高', 'rate'));
         }
         tr.append(cell);
       });
@@ -1564,6 +2673,8 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       row = el('tr');
     for (const c of result.columns) {
       const th = el('th');
+      th.scope = 'col';
+      if (q.sort.field === c.id) th.setAttribute('aria-sort', q.sort.direction === 'asc' ? 'ascending' : 'descending');
       th.append(
         btn(
           c.label + (q.sort.field === c.id ? (q.sort.direction === 'asc' ? ' ↑' : ' ↓') : ''),
@@ -1579,7 +2690,9 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
             }),
         ),
       );
-      th.append(btn('筛选', () => run(() => openFilter({ field: c.id }))));
+      const filterColumnButton = btn('筛选', () => run(() => openFilter({ field: c.id, pinField: c.id })));
+      filterColumnButton.setAttribute('aria-label', `筛选列 ${c.label}`);
+      th.append(filterColumnButton);
       row.append(th);
     }
     row.append(el('th', '来源文件/行'), el('th', '详情'));
@@ -1598,29 +2711,30 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     table.append(tb);
     scroll.append(table);
     detail.append(scroll);
-    const pager = el('div', undefined, 'lab-toolbar');
+    const pager = el('div', undefined, 'lab-toolbar lab-record-pager');
+    const previousPage = btn('上一页', () => run(async () => {
+      page = Math.max(1, page - 1);
+      await analyze();
+    }));
+    previousPage.disabled = page <= 1;
+    const nextPage = btn('下一页', () => run(async () => {
+      page = Math.min(result.pages, page + 1);
+      await analyze();
+    }));
+    nextPage.disabled = page >= result.pages;
     pager.append(
-      btn('上一页', () =>
-        run(async () => {
-          page = Math.max(1, page - 1);
-          await analyze();
-        }),
-      ),
+      previousPage,
       el('span', `第${page}/${result.pages}页 · ${fmt(result.recordCount)}条`),
-      btn('下一页', () =>
-        run(async () => {
-          page = Math.min(result.pages, page + 1);
-          await analyze();
-        }),
-      ),
+      nextPage,
     );
     detail.append(pager);
     body.append(detail);
   }
   async function openDailySource(kind, id, owner = '') {
     await flush();
+    advancedProduction = false;
     const saved = config.sources.find((item) => item.id === id && item.kind === kind);
-    draft = saved ? structuredClone(saved) : M.freshSource(kind, 's-' + crypto.randomUUID());
+    draft = saved ? structuredClone(saved) : makeSourceDraft(kind);
     dailyProductionOwner = kind === 'production' && owner ? { sourceId: owner, draftId: draft.id } : null;
     draftCalendar = structuredClone(calendar.sources[draft.id] || C.ruleDefaults());
     inspection = null;
@@ -1633,7 +2747,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     notice('核对表头与数值后确认保存；日常导表配置会记住对应来源。');
     render();
   }
-  function dailyReportDialog() {
+  function dailyReportDialog(focusProduction = false) {
     const src = source();
     if (!src) throw Error('请先选择不良数据源。');
     const applied = result;
@@ -1641,25 +2755,42 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     const reasonGroupState = { open: false, draft: null };
     const sheetReasonState = { open: false, dirty: false };
     const rateKeywordState = { open: false, draft: null };
+    const reportBuilderState = { open: false, draft: null, dirty: false, selectedId: '' };
+    const usualProcessState = { draft: null };
+    const capacityState = { draft: null };
     const templateMap = activeTemplateMap();
     const automaticReason = templateMap ? templateMap.columns['判定原因'] :
       src.columns.find((column) => column.label.trim() === '判定原因')?.id;
     const dialog = el('dialog', undefined, 'lab-dialog lab-daily-dialog');
     const heading = el('div', undefined, 'lab-daily-heading');
+    const templateWalkthrough = guideStep === 'templateSettings';
+    advanceGuide('templateSettings', 'templateFile');
     const requireSavedProduction = () => {
       if (productionDraft.dirty())
         throw Error('请先保存手填产量，或撤销未保存更改。');
     };
-    const requireSavedSettings = () => {
+    const requireSavedSettings = (allowUsualDraft = false) => {
       requireSavedProduction();
       if (reasonGroupState.draft) throw Error('请先保存分组或取消编辑。');
       if (sheetReasonState.dirty) throw Error('请先保存分表选择，或取消编辑。');
       if (rateKeywordState.draft) throw Error('请先保存日报标题与关键词，或取消关键词编辑。');
+      if (reportBuilderState.dirty) throw Error('请先保存报表方案或取消编辑。');
+      if (usualProcessState.draft && !allowUsualDraft) throw Error('请先保存常用工序规则或取消编辑。');
+      if (capacityState.draft?.dirty) throw Error('请先保存产量工序匹配或取消编辑。');
     };
-    heading.append(el('h3', '每日导表配置'), btn('完成配置', () => {
+    const done = btn('完成配置', () => {
       requireSavedSettings();
       dialog.close();
-    }));
+    });
+    heading.append(el('h3', '每日导表配置'), done);
+    if (templateWalkthrough) {
+      const exit = btn('退出当前引导', () => {
+        setGuideStep(null);
+        guideHintNode?.closest?.('.lab-live-guide')?.remove();
+        exit.remove();
+      });
+      heading.append(exit);
+    }
     const dateSpan = applied?.range ? ` · ${applied.range.start} 至 ${applied.range.end}` : '';
     const statusLine = el('p', src.name + dateSpan, 'lab-muted');
     const dailyMessage = el('p', '', 'lab-muted');
@@ -1667,9 +2798,12 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     dailyMessage.setAttribute('role', 'status');
     const content = el('div');
     dialog.append(heading, statusLine, dailyMessage, content);
-    const leave = (action) => {
+    const leave = async (action) => {
       requireSavedSettings();
+      const token = epoch;
       dialog.close();
+      await closed;
+      if (token !== epoch || !active || source()?.id !== src.id) return;
       return action();
     };
     function changeSetting(key, value) {
@@ -1679,22 +2813,71 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       config.dailyReports = trial.dailyReports;
       save();
     }
-    function appliedReportRequest() {
-      if (!applied?.recordCount) throw Error('请先应用日期和筛选，再核对日报。');
+    function appliedReportRequest({ judgment = false } = {}) {
+      if (!applied?.range?.start || (!judgment && !applied.recordCount))
+        throw Error('请先应用日期和筛选，再核对日报。');
       return {
         sourceId: src.id, query: { ...applied.query, range: 'custom', ...applied.range }, revision: applied.revision,
         ...(activeTemplateMap() ? { templateMap: activeTemplateMap().columns } : {}),
       };
     }
+    async function dailyRateRequest() {
+      if (!applied?.query) throw Error('请先选择已导入的不良数据源。');
+      if (period() !== 'day' || (applied.query.range === 'custom' && applied.range?.start !== applied.range?.end))
+        return { ...appliedReportRequest({ judgment: true }), period: period() };
+      const request = { sourceId: src.id, query: applied.query, revision: applied.revision,
+        ...(activeTemplateMap() ? { templateMap: activeTemplateMap().columns } : {}) };
+      const anchor = dailyReportAnchor(applied);
+      const match = await call('resolveDailyReportDate', { ...request, reportScope: 'daily', anchor });
+      if (match.date !== anchor)
+        throw Error(anchor + ' 没有符合筛选及日报规则的记录。请到分析页选择要核对的日期。');
+      return { ...request, query: { ...request.query, range: 'custom', start: anchor, end: anchor },
+        weekToDate: true };
+    }
     const renderSettings = () => {
       const settings = M.dailyReport(config, src.id);
+      const capacity = reportProduction[src.id];
+      if (capacity?.productionId === settings.productionId) {
+        settings.totalProductionProcesses = capacity.totalProductionProcesses;
+        settings.productionProcessMappings = capacity.productionProcessMappings;
+      }
       const reasonField = settings.reasonColumn || automaticReason;
       const reasonOptionsUnavailable = reasonField ? '请先应用日期和筛选。' : '请先绑定「判定原因列」。';
       content.replaceChildren();
       window.renderDailyReportSettings(content, {
         el, btn, field, select, check,
-        source: src, settings: M.dailyReport(config, src.id), productionDraft,
+        source: src, settings, productionDraft, capacityState, exportLabel: usualExportLabel(), period: period(),
+        workbenchChartPeriod: reportChartPeriods[src.id] || 'day',
+        workbenchCharts: panels.reportChartSelection(reportChartPeriods[src.id] || 'day'),
+        changeWorkbenchCharts: (period) => {
+          const next = Object.fromEntries(Object.entries(reportChartPeriods).filter(([id]) =>
+            config.sources.some(item => item.kind === 'defects' && item.id === id)));
+          if (period === 'day') delete next[src.id];
+          else next[src.id] = period;
+          if (!client.change(REPORT_CHARTS, { sources: next })) throw Error('日报图表配置尚未就绪。');
+          reportChartPeriods = next;
+          renderSettings();
+        },
+        openDailyA4: applied && src.confirmed ? () => {
+          requireSavedSettings();
+          return openDailyA4(applied);
+        } : null,
         reasonGroupState, reasonOptionsUnavailable, sheetReasonState, automaticReason,
+        reportBuilderState, saveReportBuilder, saveFiveProcessPreset, usualProcessState, templateWalkthrough,
+        rerender: renderSettings,
+        usualProcessDefaults: M.usualProcessDefaults,
+        saveUsualProcessRules: (rules, excluded, action) => saveFiveProcessPreset(true, rules, excluded, action),
+        previewSheetName: M.reportSheetName,
+        reasonRateChoices: (builder) => {
+          const labels = [...new Set((settings.rateKeywords.length ? settings.rateKeywords : M.defaultRateKeywords())
+            .map((rule) => rule.label))];
+          return [{ id: 'overall', label: '整体' }, ...builder.processRules].flatMap(({ id, label }) =>
+            labels.map((reason) => ({ id: 'reason:' + id + ':' + reason, label: label + ' · ' + reason })));
+        },
+        loadColumnOptions: (field, search, offset) => {
+          const request = appliedReportRequest({ judgment: true });
+          return call('facets', { ...request, field, search, offset, matchOp: 'contains', judgmentDay: true });
+        },
         saveSheetReasons: (selected) => persistReasonSetting({ sheetReasons: selected }),
         bindReasonColumn: (column) => persistReasonSetting({ reasonColumn: column,
           sheetReasons: null, reasonGroups: [] }),
@@ -1727,7 +2910,14 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
             config.dailyReports = M.validate(trial).dailyReports;
             save();
           };
-          applySettings({ ...M.dailyReport(config, src.id), ...changes });
+          const next = { ...M.dailyReport(config, src.id), ...changes };
+          if (next.reportBuilder && changes.rateKeywords) {
+            const labels = new Set((changes.rateKeywords.length ? changes.rateKeywords : M.defaultRateKeywords())
+              .map((rule) => rule.label));
+            next.reportBuilder.dailyRateIds = next.reportBuilder.dailyRateIds.filter((value) =>
+              !value.startsWith('reason:') || labels.has(value.split(':').slice(2).join(':')));
+          }
+          applySettings(next);
           try {
             await flush();
           } catch (e) {
@@ -1740,9 +2930,44 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
           notice('已保存日报标题与项目关键词。');
         }, '正在保存日报标题与关键词…'),
         productions: config.sources.filter((item) => item.kind === 'production'),
+        loadProductionProcesses: async (sourceId) => {
+          await flush();
+          return call('productionProcesses', { sourceId });
+        },
+        saveProductionMatching: async ({ totalProductionProcesses, productionProcessMappings }) => {
+          let saved = false;
+          await run(async (token) => {
+            const { productionId } = M.dailyReport(config, src.id);
+            if (!config.sources.some((source) => source.kind === 'production' && source.confirmed && source.id === productionId))
+              throw Error('请先绑定并确认产量来源。');
+            await flush();
+            if (token !== epoch || !dialog.isConnected) return;
+            const next = Object.fromEntries(Object.entries(reportProduction).filter(([id]) =>
+              config.sources.some((source) => source.kind === 'defects' && source.id === id)));
+            if (totalProductionProcesses.length || productionProcessMappings.length)
+              next[src.id] = { productionId, totalProductionProcesses, productionProcessMappings };
+            else delete next[src.id];
+            if (!client.change(REPORT_PRODUCTION, { sources: next })) throw Error('产量工序匹配配置尚未就绪。');
+            try {
+              await client.flush();
+            } catch (error) {
+              if (token === epoch) client.change(REPORT_PRODUCTION, { sources: reportProduction });
+              throw error;
+            }
+            if (token !== epoch || !dialog.isConnected) return;
+            reportProduction = next;
+            saved = true;
+            notice('已记住本来源的产量工序匹配。');
+          }, '正在保存产量工序匹配…');
+          return saved;
+        },
         update: (key, value) => {
           try {
             if (key === 'productionMode') requireSavedProduction();
+            if (key === 'productionMode' || key === 'productionId') {
+              if (capacityState.draft?.dirty) throw Error('请先保存产量工序匹配或取消编辑。');
+              capacityState.draft = null;
+            }
             if (key === 'chartLayout' && reasonGroupState.draft) throw Error('请先保存分组或取消编辑。');
             if (key === 'chartLayout' && rateKeywordState.draft)
               throw Error('请先保存日报标题与关键词，或取消关键词编辑。');
@@ -1756,8 +2981,8 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         loadCohorts: async () => {
           let response;
           await run(async (token) => {
-            const request = appliedReportRequest();
             await flush();
+            const request = await dailyRateRequest();
             if (token !== epoch || !dialog.isConnected) return;
             const data = await call('dailyProductionCohorts', request);
             if (token === epoch && dialog.isConnected) {
@@ -1783,56 +3008,133 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         }, '正在保存手填产量…'),
         draftChanged: () => document.getElementById('labDailyRatePreview')?.replaceChildren(),
         editSource: () => leave(() => run(() => openDailySource('defects', src.id))),
-        editQuick: () => leave(editQuickLayout),
         editTemplate: () => leave(templateMapDialog),
         editProduction: () => leave(() => run(() =>
           openDailySource('production', M.dailyReport(config, src.id).productionId, src.id))),
+        markTemplateButton: (button) => {
+          if (guideStep === 'templateFile' && templateWalkthrough) pointGuide(button);
+          return button;
+        },
         chooseTemplate: () => run(async (token) => {
           const picked = await call('chooseOriginalTemplate');
           if (token !== epoch || picked.cancelled || !dialog.isConnected) return;
           await rememberReportTemplate(src.id, picked);
           if (token !== epoch || !dialog.isConnected) return;
+          if (templateWalkthrough) advanceGuide('templateFile', 'templateReady');
           renderSettings();
+          if (guideStep === 'templateReady' && templateWalkthrough) pointGuide(done);
           notice(picked.layoutOnly === true ? '已保存参考报表，启用按判定原因分表。' : '已记住目标模板。');
         }),
         previewRate: () => run(async (token) => {
           requireSavedSettings();
-          const request = appliedReportRequest();
-          const signature = JSON.stringify(M.dailyReport(config, src.id));
+          const signature = JSON.stringify([M.dailyReport(config, src.id), reportProduction[src.id]]);
           await flush();
+          const request = await dailyRateRequest();
+          if (token !== epoch || !dialog.isConnected) return;
           const data = await call('previewDailyRate', request);
           if (token !== epoch || !dialog.isConnected) return;
-          if (productionDraft.dirty() || rateKeywordState.draft || signature !== JSON.stringify(M.dailyReport(config, src.id))) {
+          if (productionDraft.dirty() || rateKeywordState.draft || capacityState.draft?.dirty ||
+              signature !== JSON.stringify([M.dailyReport(config, src.id), reportProduction[src.id]])) {
             notice('配置已改变，请重新核对不良率。');
             return;
           }
           const target = document.getElementById('labDailyRatePreview');
           if (!target) return;
-          target.replaceChildren(el('p', data.scope, 'lab-muted'));
-          if (M.dailyReport(config, src.id).chartLayout === 'reason-columns' &&
-              data.trend.length && data.trend.every((point) => point.rate === null)) {
-            target.append(el('p', '当前尚无可计算的不良率。先核对下方不良数和产量说明，补齐产量后再计算。', 'lab-empty'));
-          } else {
-            chart(target, { title: data.title, type: 'line', metric: 'rate',
-              data: data.trend.map((point) => ({ label: point.label, value: point.rate })) });
+          const scope = el('p', data.scope, 'lab-muted');
+          const previewContent = data.sections?.length > 1 ? el('div') : target;
+          target.replaceChildren(scope);
+          if (data.sections?.length > 1) target.append(select('核对哪个工序的不良率',
+            data.sections.map(({ id, label }) => [id, label]), data.sections[0].id, (id) => {
+              const section = data.sections.find((item) => item.id === id);
+              drawPreview(section.trend, section.label + '不良率');
+            }));
+          if (previewContent !== target) target.append(previewContent);
+          drawPreview(data.trend, data.title);
+          function drawPreview(trend, title) {
+            previewContent.replaceChildren(...(previewContent === target ? [scope] : []));
+            if (M.dailyReport(config, src.id).chartLayout === 'reason-columns' &&
+                trend.length && trend.every((point) => point.rate === null)) {
+              previewContent.append(el('p', '当前尚无可计算的不良率。先核对下方不良数和产量说明，补齐产量后再计算。', 'lab-empty'));
+            } else {
+              chart(previewContent, { title, type: 'line', metric: 'rate',
+                data: trend.map((point) => ({ label: point.label, value: point.rate })) });
+            }
+            const table = el('table'), head = el('thead'), row = el('tr'), body = el('tbody');
+            const showsCapacity = trend.some((point) => Object.hasOwn(point, 'dayCapacity'));
+            const shifts = showsCapacity ? ['白班产能', '晚班产能'] : [];
+            ['日期／周期', '不良数量', ...shifts, '匹配产量', '不良率', '说明'].forEach((label) => row.append(el('th', label)));
+            head.append(row);
+            trend.forEach((point) => {
+              const row = el('tr');
+              const capacity = shifts.length ? [fmt(point.dayCapacity), fmt(point.nightCapacity)] : [];
+              [point.label, fmt(point.quantity), ...capacity, fmt(point.production), pct(point.rate),
+                point.rateReason || '口径一致'].forEach((value) => row.append(el('td', value)));
+              body.append(row);
+            });
+            table.append(head, body);
+            const scroll = el('div', undefined, 'lab-table-scroll');
+            scroll.append(table);
+            previewContent.append(scroll);
           }
-          const table = el('table'), head = el('thead'), row = el('tr'), body = el('tbody');
-          ['日期／周期', '不良数量', '匹配产量', '不良率', '说明'].forEach((label) => row.append(el('th', label)));
-          head.append(row);
-          data.trend.forEach((point) => {
-            const row = el('tr');
-            [point.label, fmt(point.quantity), fmt(point.production), pct(point.rate), point.rateReason || '口径一致'].forEach((value) => row.append(el('td', value)));
-            body.append(row);
-          });
-          table.append(head, body);
-          const scroll = el('div', undefined, 'lab-table-scroll');
-          scroll.append(table);
-          target.append(scroll);
-          notice('已核对不良率数据；缺失产量的日期保留说明，不填为零。');
+          notice('已核对不良率数据。无法计算的项目可在预览中查看原因。');
         }),
-        export: () => leave(() => exportOriginal()),
+        export: () => leave(() => exportOriginal(undefined, false, true)),
+        exportUsingTemplate: () => leave(() => exportOriginal(undefined, true, true)),
       });
     };
+    function saveFiveProcessPreset(enabled, rules, excludedProcessKeywords, profileAction) {
+      return run(async (token) => {
+        requireSavedSettings(rules !== undefined);
+        const previous = config.dailyReports;
+        const current = M.dailyReport(config, src.id);
+        const next = { ...current, fiveProcessPreset: enabled,
+          ...(rules !== undefined || profileAction ? M.applyUsualProfile(current, rules, excludedProcessKeywords, profileAction) : {}),
+          ...(enabled && !current.fiveProcessPreset ? { includeRate: true } : {}) };
+        const known = new Set(src.columns.map(column => column.id));
+        if (enabled && next.usualProcessRules?.some(rule => rule.filters?.some(item => !known.has(item.field))))
+          throw Error('当前方案用到的表头已变化，请重新选择筛选表头再保存。');
+        config.dailyReports = M.validate({ ...config,
+          dailyReports: { ...previous, [src.id]: next } }).dailyReports;
+        try {
+          save();
+          await flush();
+        } catch (error) {
+          if (token === epoch) { config.dailyReports = previous; save(); }
+          throw error;
+        }
+        if (token !== epoch || !dialog.isConnected) return;
+        usualProcessState.draft = null;
+        usualProcessState.newName = null;
+        renderSettings();
+        notice(enabled ? '规则已应用到日、周、月工序报表和不良率。' : '已恢复原有日报方式。');
+      }, '正在保存常用工序日报设置…');
+    }
+    async function saveReportBuilder(builder) {
+      let saved = false;
+      await run(async (token) => {
+        if (productionDraft.dirty() || reasonGroupState.draft || rateKeywordState.draft || sheetReasonState.dirty)
+          throw Error('请先保存或取消其他正在编辑的内容。');
+        const previous = config.dailyReports;
+        const next = { ...M.dailyReport(config, src.id), reportBuilder: builder,
+          ...(builder ? { chartLayout: 'reason-columns' } : {}) };
+        config.dailyReports = M.validate({ ...config,
+          dailyReports: { ...previous, [src.id]: next } }).dailyReports;
+        try {
+          save();
+          await flush();
+        } catch (error) {
+          if (token === epoch) { config.dailyReports = previous; save(); }
+          throw error;
+        }
+        if (token !== epoch || !dialog.isConnected) return;
+        reportBuilderState.draft = null;
+        reportBuilderState.dirty = false;
+        saved = true;
+        renderSettings();
+        notice(builder ? '已保存此数据源的报表方案。' : '已恢复原有导表方式。');
+      }, '正在保存报表方案…');
+      return saved;
+    }
     function persistReasonSetting(changes) {
       return run(async (token) => {
         if ('reasonColumn' in changes) requireSavedSettings();
@@ -1865,34 +3167,181 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         fail(e);
       }
     };
-    dialog.onclose = () => dialog.remove();
+    const closed = new Promise(resolve => {
+      dialog.onclose = () => {
+        dialog.remove();
+        if (templateWalkthrough) {
+          if (guideStep === 'templateFile') setGuideStep('templateSettings');
+          else advanceGuide('templateReady', 'filterReview');
+        }
+        render();
+        resolve();
+      };
+    });
     dialog.showModal();
+    if (focusProduction) dialog.querySelector?.('select[aria-label="产量录入方式"]')?.focus();
     status();
   }
-  function exportOriginal(templateToken) {
-    return run(async (token) => {
+  function openDailyA4(applied, combined = false, dailyExport = null) {
+    if (!applied?.query) throw Error('请先选择已导入的不良数据源。');
+    const current = source();
+    const daily = M.dailyReport(config, current.id);
+    const production = config.sources.find((item) => item.id === (daily.productionId || config.productionSource) &&
+      item.kind === 'production' && item.confirmed);
+    const productionLabel = daily.productionMode === 'manual' ? '日报配置中的手填产量' : production?.name || '';
+    const templateMap = activeTemplateMap()?.columns;
+    const base = {
+      sourceId: applied.sourceId,
+      revision: applied.revision,
+      ...(templateMap ? { templateMap } : {}),
+    };
+    const requireCurrent = () => {
+      if (applied !== result || current.id !== config.activeSource)
+        throw Error('分析范围已改变，请重新打开自选工序 A4 日报。');
+    };
+    const describe = (filters) => filters.map((rule) => filterCaption(rule, current)).join('；') || '当前来源全部记录';
+    const scopeText = describe(applied.query.filters);
+    const scopes = combined || dailyExport ? null : [
+      { id: 'current', label: '当前已应用筛选', summary: scopeText, query: applied.query },
+      ...panels.reportFilterChoices(Boolean(drillQuery)).map((choice) => ({
+        id: choice.id,
+        label: choice.name + ' · ' + periods[choice.period],
+        summary: describe(choice.filters),
+        query: { ...applied.query, filters: choice.filters, ignorePendingDecisions: choice.ignorePendingDecisions },
+      })),
+    ];
+    if (scopes && (daily.fiveProcessPreset || daily.usualProcessRules?.length)) {
+      const rules = daily.usualProcessRules || M.usualProcessDefaults();
+      scopes.push({
+        id: 'usual', label: '常用工序日报规则',
+        summary: [...rules.map((rule) => rule.processKeywords.join('、') + '对应' + rule.label),
+          ...(daily.excludedProcessKeywords.length ? ['排除责任工序含有 ' + daily.excludedProcessKeywords.join('、')] : [])].join('；'),
+        query: { ...applied.query, filters: [] },
+      });
+    }
+    function chosen(id) {
+      const scope = scopes.find((item) => item.id === id);
+      if (!scope) throw Error('此筛选方案已失效，请重新选择。');
+      return scope;
+    }
+    async function readA4(scopeId, range, options = {}) {
+      requireCurrent();
+      const scope = chosen(scopeId);
+      await flush();
+      requireCurrent();
+      return call('dailyA4Options', {
+        ...base,
+        query: { ...scope.query, ...range },
+        ...(scope.id === 'usual' ? { useUsualRules: true } : {}),
+        ...options,
+      });
+    }
+    const anchor = dailyReportAnchor(applied);
+    const exportLabel = combined ? '正在导出综合日报 Excel…' : '正在导出工序 A4 Excel…';
+    return window.openDailyProcessA4({
+      el,
+      btn,
+      mount: root(),
+      range: requestedRange(applied) || { start: anchor, end: anchor },
+      anchor,
+      dailyTitle: dailyExport?.title,
+      showWeek: combined || Boolean(dailyExport && (daily.includeRate || daily.fiveProcessPreset || daily.reportBuilder)),
+      resolveDate: async ({ date, scopeId }) => {
+        requireCurrent();
+        await flush();
+        requireCurrent();
+        const query = scopes ? chosen(scopeId).query : applied.query;
+        const reportScope = dailyExport ? 'daily' : combined ? 'combined' : scopeId === 'usual' ? 'usualA4' : 'a4';
+        return call('resolveDailyReportDate', { ...base, query, anchor: date, reportScope });
+      },
+      combined,
+      productionLabel,
+      pairedRules: combined ? daily.usualProcessRules || M.usualProcessDefaults() : null,
+      excludedProcessKeywords: combined ? daily.excludedProcessKeywords : [],
+      scopeText,
+      scopes: scopes?.map(({ id, label, summary }) => ({ id, label, summary })),
+      loadDates: !scopes ? null : ({ scopeId = 'current' }) =>
+        readA4(scopeId, { range: 'all', start: '', end: '' }),
+      loadOptions: async ({ scopeId = 'current', date, search, offset }) => {
+        const day = { range: 'custom', start: date, end: date };
+        if (!combined) return readA4(scopeId, day, { search, offset });
+        requireCurrent();
+        await flush();
+        return call('combinedDailyProcesses', {
+          ...base,
+          query: { ...applied.query, ...day },
+          search,
+          offset,
+        });
+      },
+      exportReport: dailyExport ? (selection, scopeId, feedback) => {
+        requireCurrent();
+        return dailyExport.save(selection.date, feedback);
+      } : (selection, scopeId = 'current', feedback) => runExport(exportLabel, async (token) => {
+        requireCurrent();
+        await flush();
+        if (token !== epoch) return;
+        requireCurrent();
+        const scope = combined ? null : chosen(scopeId);
+        const query = { ...(combined ? applied.query : scope.query), range: 'custom', start: selection.date, end: selection.date };
+        const response = await call('exportOriginalReport', {
+          ...base,
+          query,
+          ...(combined ? {
+            combinedDaily: { ...selection, weekToDate: true },
+            ...(production ? { productionId: production.id } : {}),
+          } : { dailyA4: { ...selection, ...(scope.id === 'usual' ? { useUsualRules: true } : {}) } }),
+        });
+        if (token !== epoch) return;
+        if (response.cancelled) return false;
+        const omitted = response.omittedProcesses?.length ? ' 无匹配记录：' + response.omittedProcesses.join('、') + '。' : '';
+        const excluded = combined && response.excludedRowCount
+          ? ' 工序与原因未配对的 ' + fmt(response.excludedRowCount) + ' 条已排除。' : '';
+        notice('已保存 ' + response.fileName + ' · ' + fmt(response.recordCount) + ' 条记录。' + excluded + omitted);
+        return true;
+      }, feedback),
+    });
+  }
+  function exportOriginal(templateToken, useDailyTemplate = false, dailyEntry = false, date, feedback, confirmedDay) {
+    const usual = result?.sourceId && M.dailyReport(config, result.sourceId).fiveProcessPreset && !useDailyTemplate;
+    const reportPeriod = period();
+    const explicitPeriod = reportPeriod !== 'day' ||
+      (result?.query?.range === 'custom' && result.range?.start !== result.range?.end);
+    if (!date && (usual || dailyEntry) && !explicitPeriod) {
+      return openDailyA4(result, false, {
+        title: usual ? '导出常用工序日报' : '导出每日目标 Excel',
+        save: (day, feedback) => exportOriginal(templateToken, useDailyTemplate, dailyEntry, day, feedback),
+      });
+    }
+    if (!date && result?.dateFallback && confirmedDay !== result.dateFallback.date)
+      return confirmDisplayedDay(result, (day) =>
+        exportOriginal(templateToken, useDailyTemplate, dailyEntry, undefined, feedback, day));
+    return runExport(usual ? '正在' + usualExportLabel() + '…' : '正在导出日报 Excel…', async (token) => {
       const current = result;
-      if (!current?.recordCount || !current.canExportOriginalReport)
-        throw Error('请先查询可按模板导出的筛选结果。');
+      const settings = current?.sourceId && M.dailyReport(config, current.sourceId);
+      const customDaily = settings?.reportBuilder || settings?.fiveProcessPreset;
+      if (!date && (!current?.range?.start || (!current.canExportOriginalReport && !M.usesBuiltInDaily(settings)) ||
+          (!current.recordCount && !customDaily)))
+        throw Error('请先查询当前筛选结果。');
       await flush();
       if (token !== epoch) return;
       const response = await call('exportOriginalReport', {
         sourceId: current.sourceId,
-        query: { ...current.query, range: 'custom', ...current.range },
+        query: { ...current.query, range: 'custom', ...(date ? { start: date, end: date } : current.range) },
+        period: date ? 'day' : reportPeriod,
+        ...(date ? { weekToDate: true } : {}),
         revision: current.revision,
         ...(activeTemplateMap() ? { templateMap: activeTemplateMap().columns } : {}),
         ...(templateToken ? { templateToken } : {}),
+        ...(useDailyTemplate ? { useDailyTemplate: true } : {}),
       });
       if (token !== epoch) return;
       if (response.cancelled) {
         notice('已取消导出。');
-        return;
+        return false;
       }
-      if (templateToken && guideStep === 'templateSave') {
-        templateGuide.exported = response;
-        setGuideStep('templateDone');
-        render();
-      } else if (guideStep === 'export' || guideStep === 'filterReview') {
+      if (guideStep === 'export' || guideStep === 'filterReview') {
+        guideOutput = response;
         setGuideStep('complete');
         render();
       }
@@ -1915,30 +3364,100 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       }[response.chartLayout] || '';
       notice('已导出总表 ' + fmt(response.recordCount) + ' 条。' +
         (counts ? ' ' + counts + '。' : '') + extra + skipped + rateNote + layoutNote);
-    }, '正在准备原表导出…');
+      return true;
+    }, feedback);
   }
-  function renderBreakdown(body, report) {
+  function highest(items, value) {
+    let max = 0;
+    let peaks = [];
+    for (const item of items) {
+      const current = value(item);
+      if (!Number.isFinite(current) || current <= 0 || current < max) continue;
+      if (current > max) {
+        peaks = [];
+        max = current;
+      }
+      peaks.push(item);
+    }
+    return peaks;
+  }
+
+  function peakRatePeriods(points) {
+    return highest(points, (point) =>
+      point.partial || point.rateReason || !Number.isFinite(point.production) || point.production <= 0
+        ? null : point.rate);
+  }
+
+  function highlightLabel(label, kind) {
+    return el('span', label, 'lab-peak-tag ' + kind);
+  }
+
+  function exactBreakdownFilter(field, value) {
+    return { field, op: value ? 'in' : 'empty', values: value ? [value] : [], caseSensitive: true };
+  }
+
+  function renderAnalysisHighlights(body, report, ratePeaks, processPeaks) {
+    if (!ratePeaks.length && !processPeaks.length) return;
+    const container = el('section', undefined, 'lab-analysis-highlights');
+    container.setAttribute('aria-label', '当前筛选的重点');
+    const add = (kind, label, value, first, ties, action) => {
+      const cell = el('div', undefined, 'lab-peak-item ' + kind);
+      const details = btn(first, action);
+      details.className += ' lab-peak-link';
+      cell.append(highlightLabel(label, kind), el('strong', value), details);
+      if (ties > 1) cell.append(el('small', '共 ' + ties + ' 项并列', 'lab-muted'));
+      container.append(cell);
+    };
+    if (ratePeaks.length) {
+      const point = ratePeaks[0];
+      add('rate', '可计算时段中不良率最高', pct(point.rate), point.label, ratePeaks.length,
+        () => openRows(report, point.label, [], point));
+    }
+    if (processPeaks.length) {
+      const group = processPeaks[0];
+      add('quantity', '责任工序中不良数量最多', fmt(group.quantity), group.key, processPeaks.length,
+        () => openRows(report, group.key, [exactBreakdownFilter(report.breakdown.processField, group.key)]));
+    }
+    body.append(container);
+  }
+
+  function renderBreakdown(body, report, processPeaks) {
     const data = report.breakdown;
-    if (!data?.groups.length) return;
-    const label = window.BIFieldLabels.process(report);
+    if (!data) return;
     const panel = el('section', undefined, 'lab-panel lab-breakdown');
-    panel.append(
-      el('h3', `${label}与不良项对比`),
-      el(
-        'p',
-        data.comparable
-          ? `上期 ${report.comparison.start} 至 ${report.comparison.end}`
-          : '当前或上期日期覆盖不足，暂不显示同期变化。',
-        'lab-muted',
-      ),
-    );
-    const rule = (field, value) => ({ field, op: 'in', values: [value], caseSensitive: true });
+    panel.append(el('h3', '责任工序与判定原因对比'));
+    if (data.missingFields?.length) {
+      panel.append(el('p', '缺少字段：' + data.missingFields.join('、') +
+        '。可在「报表与导出 → 配置导出列映射」指定对应列。', 'lab-date-mapping-note'));
+    }
+    if (!data.groups.length && !data.reasons?.length) {
+      if (data.missingFields?.length) body.append(panel);
+      return;
+    }
+    const layout = el('div', undefined, 'lab-responsibility-grid');
+    panel.append(layout);
+    const addRanking = (title, description, table = false) => {
+      const section = el('section', undefined, 'lab-ranking-panel');
+      section.setAttribute('aria-label', title);
+      const heading = el('header', undefined, 'lab-ranking-header');
+      heading.append(el('h4', title), el('p', description, 'lab-muted'));
+      const list = el('div', undefined, 'lab-ranking-body' + (table ? ' lab-table-scroll' : ''));
+      list.tabIndex = 0;
+      list.setAttribute('aria-label', title + '列表');
+      list.setAttribute('role', 'region');
+      section.append(heading, list);
+      layout.append(section);
+      return { section, list };
+    };
+    const processRanking = data.groups.length ? addRanking('责任工序排行', data.comparable
+      ? '上期 ' + report.comparison.start + ' 至 ' + report.comparison.end
+      : '当前或上期日期覆盖不足，暂不显示同期变化。') : null;
     const addTable = (parent, entries, process) => {
       const table = el('table'),
         head = el('thead'),
         titles = el('tr'),
         rows = el('tbody');
-      for (const title of ['不良项', report.metricLabel, '记录条数', '上期', '变化', '占本组数量'])
+      for (const title of ['判定原因', report.metricLabel, '记录条数', '上期', '变化', '占本组数量'])
         titles.append(el('th', title));
       head.append(titles);
       for (const issue of entries) {
@@ -1949,8 +3468,8 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
           issue.rows
             ? btn(fmt(issue.quantity), () =>
                 openRows(report, `${process || '（空白）'} / ${name}`, [
-                  rule('process', process),
-                  rule('defect', issue.key),
+                  exactBreakdownFilter(data.processField, process),
+                  exactBreakdownFilter(data.reasonField, issue.key),
                 ]),
               )
             : el('span', fmt(issue.quantity)),
@@ -1971,63 +3490,163 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       parent.append(scroll);
     };
     for (const group of data.groups) {
-      const name = group.key || '（空白）',
+      const name = group.key || '（未填写）',
         row = el('div', undefined, 'lab-breakdown-row');
       const details = el('details');
-      details.append(el('summary', `${name} · ${group.issueCount} 类不良`));
-      addTable(details, group.issues, group.key);
+      const showReasons = data.reasonField && group.issues.length;
+      const summary = el(showReasons ? 'summary' : 'strong',
+        showReasons ? `${name} · ${group.issueCount} 类不良` : name);
+      if (processPeaks.includes(group)) {
+        row.className += ' lab-peak-cell quantity';
+        summary.append(highlightLabel(processPeaks.length > 1 ? '并列最多' : '数量最多', 'quantity'));
+      }
+      if (showReasons) {
+        details.append(summary);
+        addTable(details, group.issues, group.key);
+      }
       if (group.issueCount > group.issues.length)
         details.append(
           el('p', `展开表显示前 ${data.limit} 项。可缩小筛选范围查看其他项。`, 'lab-muted'),
         );
+      const topReasons = group.issues.filter((item) => item.quantity > 0).slice(0, 2)
+        .map((item) => (item.key || '（未填写）') + ' ' + fmt(item.quantity));
+      const change = '上期 ' + fmt(group.previous) + '　变化 ' + (group.change > 0 ? '+' : '') + fmt(group.change);
       row.append(
-        details,
+        showReasons ? details : summary,
         group.rows
           ? btn(`${fmt(group.quantity)} · 查明细`, () =>
-              openRows(report, name, [rule('process', group.key)]),
+              openRows(report, name, [exactBreakdownFilter(data.processField, group.key)]),
             )
           : el('span', fmt(group.quantity)),
         el(
           'small',
-          `上期 ${fmt(group.previous)}　变化 ${group.change > 0 ? '+' : ''}${fmt(group.change)}`,
+          topReasons.length
+            ? '主要原因 · ' + topReasons.join('、') + (data.comparable ? '　' + change : '')
+            : change,
         ),
       );
-      panel.append(row);
+      processRanking.list.append(row);
     }
     if (data.totalGroups > data.groups.length)
-      panel.append(
-        el(
-          'p',
-          `显示 ${data.groups.length} / ${data.totalGroups} 组，可用筛选缩小范围。`,
-          'lab-muted',
-        ),
+      processRanking?.section.append(
+        el('p', '显示 ' + data.groups.length + ' / ' + data.totalGroups + ' 组，可用筛选缩小范围。',
+          'lab-muted lab-ranking-footer'),
       );
+    if (data.reasonField && data.reasons?.length) {
+      const reasons = addRanking('判定原因排行', '汇总当前筛选的所有责任工序。', true);
+      const table = el('table'), head = el('thead'), titles = el('tr'), rows = el('tbody');
+      for (const heading of ['判定原因', report.metricLabel, '记录条数'])
+        titles.append(el('th', heading));
+      head.append(titles);
+      const peaks = highest(data.reasons, (item) => item.key ? item.quantity : null);
+      for (const item of data.reasons) {
+        const row = el('tr'), name = item.key || '（未填写）';
+        const label = el('td', name), quantity = el('td');
+        if (peaks.includes(item)) label.append(highlightLabel('数量最多', 'quantity'));
+        quantity.append(btn(fmt(item.quantity), () =>
+          openRows(report, name, [exactBreakdownFilter(data.reasonField, item.key)])));
+        row.append(label, quantity, el('td', fmt(item.rows)));
+        rows.append(row);
+      }
+      table.append(head, rows);
+      reasons.list.append(table);
+      if (data.totalReasons > data.reasons.length)
+        reasons.section.append(el('p', '当前显示前 ' + data.reasons.length + ' 项。周排行 Excel 可查看完整分类。',
+          'lab-muted lab-ranking-footer'));
+    }
     body.append(panel);
   }
 
-  async function openRows(report, title, extra, range = report.range, single = null) {
+  async function openRows(report, title, extra, range = report.range, single = null, selection) {
+    const mapping = activeTemplateMap();
+    const bound = selection ? selection.templateMap :
+      mapping?.sourceId === report.sourceId ? mapping.columns : null;
+    const quantityId = config.sources.find((item) => item.id === report.sourceId)?.mapping.quantity;
+    const remaining = new Map(report.columns.map((column) => [column.id, column]));
+    const normalize = (value) => value.trim().toLowerCase().replace(/[\s_\-]+/g, '');
+    const rawField = (id, aliases) => {
+      const column = remaining.get(id) ||
+        [...remaining.values()].find((item) => aliases.includes(normalize(item.label)));
+      if (!column) return null;
+      remaining.delete(column.id);
+      return column;
+    };
+    remaining.delete(quantityId);
+    const fields = [
+      { label: '业务日期', value: (record) => record.date },
+      rawField(bound?.判定时间, ['判定时间', '判定日期时间', 'judgmenttime', 'judgementtime',
+        'judgmentdatetime', 'judgementdatetime', 'decisiontime', 'decisiondatetime', 'decisiontimestamp']),
+      rawField(report.breakdown?.processField || bound?.责任工序,
+        ['责任工序', 'processincharge', 'processtypeincharge', 'workflowstepincharge']),
+      rawField(report.breakdown?.reasonField || bound?.判定原因,
+        ['判定原因', 'judgmentreason', 'judgementreason', 'decisionreason', '不良项']),
+      rawField(bound?.责任人, ['责任人', '责任员工', 'employeeincharge']),
+      { label: report.metricLabel, type: 'number', value: (record) => record.quantity },
+      ...remaining.values(),
+    ].filter(Boolean);
+    const invoker = document.activeElement;
     const dialog = el('dialog', undefined, 'lab-dialog lab-row-drawer'),
-      content = el('div');
+      header = el('div', undefined, 'lab-row-grid-header'),
+      context = el('div'),
+      content = el('div', undefined, 'lab-row-grid-body');
     dialog.setAttribute('aria-label', '来源明细');
-    dialog.append(
+    context.append(
       el('h3', title),
       el('p', `${range.start} 至 ${range.end}`, 'lab-muted'),
-      btn('关闭明细', () => dialog.close()),
-      content,
     );
+    header.append(context, btn('关闭明细', () => dialog.close()));
+    dialog.append(header, content);
     root().append(dialog);
-    dialog.onclose = () => dialog.remove();
-    dialog.showModal();
-    const showRow = (record) => {
-      const fields = el('dl');
-      fields.append(el('dt', '来源文件 / 行'), el('dd', `${record.file} / ${record.row}`));
-      for (const column of report.columns)
-        fields.append(el('dt', column.label), el('dd', record.values[column.id] || '—'));
-      return fields;
+    dialog.onclose = () => {
+      dialog.remove();
+      invoker?.focus();
     };
-    if (single) return content.append(showRow(single));
+    dialog.showModal();
+    function renderRows(records, count, quantity, currentPage = 1, pages = 1) {
+      const stats = el('p', `${fmt(count)} 条记录 · ${fmt(quantity)} ${report.metricLabel}`, 'lab-muted');
+      stats.setAttribute('role', 'status');
+      content.replaceChildren(stats);
+      if (!records.length) {
+        content.append(el('p', '当前范围没有匹配的记录。', 'lab-empty'));
+        return;
+      }
+      const table = el('table');
+      const head = el('thead'), headings = el('tr'), body = el('tbody');
+      const numberClass = (field) => field.type === 'number' ? 'lab-row-grid-number' : undefined;
+      for (const field of fields) {
+        const cell = el('th', field.label, numberClass(field));
+        cell.scope = 'col';
+        headings.append(cell);
+      }
+      head.append(headings);
+      for (const record of records) {
+        const row = el('tr');
+        for (const field of fields) {
+          const value = field.value ? field.value(record) : record.values[field.id];
+          row.append(el('td', value == null || value === '' ? '—' : value, numberClass(field)));
+        }
+        body.append(row);
+      }
+      table.setAttribute('aria-label', '不良记录明细');
+      table.append(head, body);
+      const scroll = el('div', undefined, 'lab-table-scroll lab-row-grid-scroll');
+      scroll.tabIndex = 0;
+      scroll.setAttribute('role', 'region');
+      scroll.setAttribute('aria-label', '滚动查看明细列');
+      scroll.append(table);
+      content.append(scroll);
+      if (pages > 1) {
+        const pagination = el('div', undefined, 'lab-row-grid-pagination');
+        const previous = btn('明细上一页', () => load(currentPage - 1));
+        const next = btn('明细下一页', () => load(currentPage + 1));
+        previous.disabled = currentPage === 1;
+        next.disabled = currentPage === pages;
+        pagination.append(previous, el('p', `第 ${currentPage} / ${pages} 页`, 'lab-muted'), next);
+        content.append(pagination);
+      }
+    }
     async function load(target) {
-      content.replaceChildren(el('p', '正在读取来源行…'));
+      content.replaceChildren(el('p', '正在读取明细…'));
       try {
         const query = M.query({
           ...report.query,
@@ -2042,36 +3661,154 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
           period: report.period,
           query,
           page: target,
+          ...(selection?.chartGroup !== undefined ? { chartGroup: selection.chartGroup } : {}),
+          ...(bound ? { templateMap: bound } : {}),
         });
         if (!dialog.isConnected) return;
         if (data.revision !== report.revision) throw Error('数据已更新。请关闭明细并重新查询。');
-        content.replaceChildren(
-          el('p', `${fmt(data.recordCount)} 条记录 · ${fmt(data.quantity)} 不良数量`),
-        );
-        for (const record of data.details) {
-          const item = el('details');
-          item.append(
-            el(
-              'summary',
-              `${record.date} · ${fmt(record.quantity)} · ${record.file} / ${record.row}`,
-            ),
-            showRow(record),
-          );
-          content.append(item);
-        }
-        if (data.page > 1) content.append(btn('明细上一页', () => load(data.page - 1)));
-        if (data.page < data.pages) content.append(btn('明细下一页', () => load(data.page + 1)));
+        renderRows(data.details || [], data.recordCount ?? 0, data.quantity ?? 0, data.page, data.pages);
       } catch (error) {
         if (dialog.isConnected) content.replaceChildren(el('p', error.message, 'lab-empty'));
       }
     }
-    await load(1);
+    if (single) renderRows([single], 1, single.quantity);
+    else await load(1);
+  }
+  function filterCaption(rule, current = source(), maxValues = 3) {
+    const mappedId = filterColumn(rule.field, current);
+    const label = window.BIFieldLabels.field(result, rule.field,
+      M.analysisColumns(current).find((column) => column.id === mappedId)?.label || M.labels[rule.field] || rule.field);
+    const shown = rule.values.slice(0, maxValues).map((value) => value || '空白').join('、');
+    const more = rule.values.length > maxValues ? ' 等 ' + rule.values.length + ' 项' : '';
+    const op = rule.values.length > 1 && ['contains', 'notContains'].includes(rule.op) ? rule.op + 'Any' : rule.op;
+    return [label, operatorLabels[op], shown + more].filter(Boolean).join(' · ');
+  }
+  function openCombinedFilters(options = {}) {
+    const current = source();
+    const base = options.query || view();
+    const breakdown = result?.sourceId === current.id ? result.breakdown : null;
+    const named = current.columns.filter((column) => column.label.trim() === '责任工序');
+    const processField = breakdown?.processField || (named.length === 1 ? named[0].id : '');
+    const isKeywordRule = (rule) => processField && rule.field === processField &&
+      rule.op === 'notContains' && rule.values.length === 1 && !rule.caseSensitive && !keywordSeparators.test(rule.values[0]) &&
+      rule.values[0].trim() === rule.values[0] && Boolean(rule.values[0]);
+    let draft = structuredClone(base.filters.filter((rule) => !isKeywordRule(rule)));
+    const excluded = el('input');
+    excluded.setAttribute('aria-label', '排除责任工序关键词');
+    excluded.placeholder = '例如 返修、返工';
+    excluded.value = base.filters.filter(isKeywordRule).map((rule) => rule.values[0]).join('、');
+    const currentFilters = () => {
+      if (!processField) return draft;
+      const words = splitKeywords(excluded.value);
+      return [...draft, ...Array.from(words, (word) =>
+        ({ field: processField, op: 'notContains', values: [word], caseSensitive: false }))];
+    };
+    const linked = options.linked ?? inheritedFilters();
+    const invoker = document.activeElement;
+    const dialog = el('dialog', undefined, 'lab-dialog lab-filter-dialog');
+    const title = el('h3', options.title || '组合筛选');
+    const list = el('div', undefined, 'lab-facet-list');
+    const error = el('p', '', 'lab-error');
+    const foot = el('div', undefined, 'lab-toolbar lab-filter-footer');
+    title.id = 'labCombinedFilterTitle';
+    dialog.setAttribute('aria-labelledby', title.id);
+    error.setAttribute('role', 'status');
+    const edit = (index) => {
+      let filters;
+      try {
+        filters = currentFilters();
+        window.AnalysisPanels.mergeFilters(filters, linked);
+      } catch (err) {
+        error.textContent = err.message;
+        return;
+      }
+      return run(() => openFilter({
+        ...(Number.isInteger(index) ? { field: draft[index].field, editIndex: index } : {}),
+        query: () => ({ ...base, filters }),
+        linked,
+        host: options.host,
+        onApply(rule) {
+          draft = Number.isInteger(index) ? draft.map((item, i) => i === index ? rule : item) : [...draft, rule];
+          draw();
+        },
+        restoreFocus: () => add.focus(),
+        staged: true,
+      }));
+    };
+    const add = btn('添加筛选条件', () => edit());
+    function draw() {
+      error.textContent = '';
+      list.replaceChildren();
+      draft.forEach((rule, index) => {
+        const row = el('div', undefined, 'lab-filter-chip');
+        const remove = btn('×', () => {
+          draft = draft.filter((_, i) => i !== index);
+          draw();
+          add.focus();
+        });
+        const caption = filterCaption(rule, current);
+        remove.setAttribute('aria-label', '移除条件 ' + caption);
+        row.append(btn(caption, () => edit(index)), remove);
+        list.append(row);
+      });
+      if (!draft.length) list.append(el('p', '可添加其他条件，例如工序、判定原因或责任人。', 'lab-muted'));
+      if (linked.length) list.append(el('p', (options.linkedLabel || '引用条件') + ' · ' + linked.map((rule) => filterCaption(rule, current)).join('；'), 'lab-muted'));
+      add.disabled = draft.length >= 20;
+    }
+    let applying = false;
+    const applyAll = btn(options.applyLabel || '应用全部条件', async () => {
+      if (applying) return;
+      applyAll.disabled = applying = true;
+      try {
+        const filters = window.AnalysisPanels.mergeFilters(currentFilters(), []);
+        window.AnalysisPanels.mergeFilters(filters, linked);
+        if (options.onApply) await options.onApply(filters);
+        else updateView({ filters });
+      } catch (err) {
+        error.textContent = err.message;
+        applyAll.disabled = applying = false;
+        return;
+      }
+      dialog.close();
+      if (options.afterApply) await run(options.afterApply);
+      else if (!options.onApply) await run(analyze);
+    }, true);
+    foot.append(btn('取消组合', () => dialog.close()), applyAll);
+    dialog.append(title, el('p', options.help || '不同条件同时满足，应用后会更新图表和日报。', 'lab-muted'));
+    if (processField) {
+      const label = el('label', '排除责任工序关键词', 'lab-field');
+      label.append(excluded);
+      dialog.append(label, el('small', '工序名称含任一词就跳过。用顿号分隔，清空可取消排除。', 'lab-muted'));
+    }
+    if (options.recoverableFilters?.length) {
+      const recover = btn('取回旧条件', () => {
+        try {
+          draft = window.AnalysisPanels.mergeFilters(draft, options.recoverableFilters);
+          recover.remove();
+          draw();
+        } catch (err) { error.textContent = err.message; }
+      });
+      recover.title = options.recoverableFilters.map((rule) => filterCaption(rule, current)).join('；');
+      dialog.append(recover);
+    }
+    dialog.append(list, add, error, foot);
+    (options.host || root()).append(dialog);
+    dialog.onclose = () => {
+      dialog.remove();
+      if (invoker?.isConnected) invoker.focus();
+    };
+    draw();
+    dialog.showModal();
+    add.focus();
+    return dialog;
   }
   async function openFilter(options = {}) {
     if (!options || typeof options !== 'object') options = {};
     const filterQuery = () => (options.query ? options.query() : view());
     if (!source()) throw Error('请先选择数据源。');
     await flush();
+    const linked = options.linked ?? (options.query ? [] : inheritedFilters());
+    const withLinked = (filters) => window.AnalysisPanels.mergeFilters(filters, linked);
     const invoker = document.activeElement;
     const dialog = el('dialog', undefined, 'lab-dialog lab-filter-dialog'),
       title = el('h3', '按字段筛选'),
@@ -2079,12 +3816,13 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     title.id = 'labFilterTitle';
     dialog.setAttribute('aria-labelledby', title.id);
     dialog.append(title, content);
-    root().append(dialog);
+    (options.host || root()).append(dialog);
     const fixedField = typeof options.field === 'string' ? options.field : '';
-    const guided = options.guided === true;
-    const templateStep = guideStep === 'templateFilter';
-    const pointerAttribute = templateStep ? 'data-template-guide-cursor' : 'data-analysis-guide-pointer';
-    const guideHint = guided ? el('p', undefined, 'lab-filter-guide-hint') : null;
+    const guidedStep = options.guided === guideStep ? options.guided : null;
+    const guideHint = guidedStep ? el('p', undefined, 'lab-filter-guide-hint') : null;
+    const guideExample = guidedStep === 'process' ? '剪线' : '装管反';
+    const guideSearch = `输入关键词，例如「${guideExample}」，也可直接勾选列表中的值。`;
+    const previousPointer = guidedStep ? guideTarget : null;
     if (guideHint) {
       guideHint.setAttribute('role', 'status');
       content.append(guideHint);
@@ -2093,18 +3831,20 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     const existing = editingCondition
       ? [filterQuery().filters[options.editIndex]]
       : filterQuery().filters.filter((f) => f.field === fixedField);
-    const saved = !guided && !options.onApply && existing.length === 1 ? existing[0] : null;
+    const saved = (!options.onApply || editingCondition) && existing.length === 1 ? existing[0] : null;
     const removeEdited = (filters) => filters.filter((f, index) => editingCondition
       ? index !== options.editIndex
       : !fixedField || f.field !== fixedField);
     let key = fixedField || 'defect',
-      op = saved?.op || 'in',
+      op = saved?.values.length > 1 && ['contains', 'notContains'].includes(saved.op)
+        ? saved.op + 'Any' : saved?.op || 'in',
       search = '',
       offset = 0,
       selected = new Set(
         saved && listOperators.includes(saved.op) ? saved.values : [],
       ),
-      values = saved && !listOperators.includes(saved.op) ? [...saved.values] : [],
+      values = saved && !listOperators.includes(saved.op)
+        ? (manyWords[op] ? [saved.values.join('、')] : [...saved.values]) : [],
       token = 0,
       facetTask = Promise.resolve(),
       visibleValues = [];
@@ -2119,13 +3859,10 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     searchInput.placeholder = '搜索选项，留空显示全部';
     searchInput.setAttribute('aria-label', '搜索筛选值');
     searchBox.append(searchInput);
-    function guideFilterDialog(step, text) {
-      if (!guideHint) return;
-      guideHint.textContent = (templateStep ? '第 3 步 / 5 · ' : '第 3 步 / 4 · ') + text;
-      for (const target of [searchBox, list, applyFilter]) {
-        if (target === step) target.setAttribute(pointerAttribute, '');
-        else target.removeAttribute(pointerAttribute);
-      }
+    function guideFilterDialog(target, text) {
+      if (!guideHint || guideStep !== guidedStep) return;
+      guideHint.textContent = text;
+      pointGuide(target);
     }
     function pendingOptions() {
       visibleValues = [];
@@ -2141,17 +3878,31 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       if (!listOperators.includes(op) && (!isText || !keyword)) {
         list.replaceChildren();
         description.textContent = isText ? '输入文字后显示命中预览。' : '';
+        guideFilterDialog(manual.hidden ? applyFilter : manual, '核对规则内容后应用筛选。');
         return Promise.resolve();
       }
       pendingOptions();
       const query = filterQuery();
+      const sameField = (f) => filterColumn(f.field) === filterColumn(key);
+      const localFilters = editingCondition || (!options.onApply && fixedField) ? removeEdited(query.filters) : query.filters;
+      const activeFilters = withLinked(localFilters);
+      const keepPeers = listOperators.includes(op) && activeFilters.some(sameField);
+      const previewWords = manyWords[op] ? splitKeywords(keyword) : null;
+      if (previewWords && !previewWords.length) {
+        description.textContent = '输入至少一个关键词后显示命中预览。';
+        return Promise.resolve();
+      }
+      const previewRule = previewWords && { field: key, op: manyWords[op], values: previewWords, caseSensitive: saved?.caseSensitive === true };
       const params = {
         sourceId: config.activeSource,
-        query: isText ? { ...query, filters: options.onApply ? query.filters : removeEdited(query.filters) } : query,
+        query: { ...query, ...(query.range === 'calendarDay' && result?.dateFallback ?
+          { range: 'custom', ...result.range } : {}), filters: previewRule ? [...activeFilters, previewRule] : activeFilters },
         field: key,
-        search: keyword,
+        search: previewRule ? '' : keyword,
         offset,
-        ...(isText ? { matchOp: op, caseSensitive: saved?.caseSensitive === true } : {}),
+        ...(activeTemplateMap() ? { templateMap: activeTemplateMap().columns } : {}),
+        ...(previewRule || keepPeers ? { matchOp: 'contains' }
+          : isText ? { matchOp: op, caseSensitive: saved?.caseSensitive === true } : {}),
       };
       facetTask = facetTask
         .catch(() => {})
@@ -2180,11 +3931,18 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
               );
             }
             const guideSelection = () => {
-              if (!search) guideFilterDialog(searchBox, '输入要找的不良，例如「装管反」。');
-              else if (!r.total) guideFilterDialog(searchBox, '没有匹配项。试试缩短关键词，或返回核对日期和已有筛选。');
-              else if (!visibleValues.some((value) => selected.has(value)))
-                guideFilterDialog(list, '勾选所需的值。同一个不良可能有多个带前缀的选项。');
-              else guideFilterDialog(applyFilter, '勾齐所需选项，再点「应用筛选」。括号内是各选项的记录条数。');
+              if (!fixedField && key === 'defect' && guidedStep === 'process') {
+                guideFilterDialog(fieldControl, '先选择责任工序对应的字段。');
+              } else if (isText) {
+                if (r.rowCount) guideFilterDialog(applyFilter, '核对命中条数后应用筛选。');
+                else guideFilterDialog(manual, guideSearch);
+              } else if (selected.size) {
+                guideFilterDialog(applyFilter, '可以继续搜索并勾选其他值。选齐后点击「应用筛选」。');
+              } else if (!search || !r.total) {
+                guideFilterDialog(searchBox, search ? '没有匹配项。可以缩短关键词或核对日期。' : guideSearch);
+              } else {
+                guideFilterDialog(list, '勾选所需的值。同一选项可能有多个带前缀的名称。');
+              }
             };
             r.values.forEach((v) =>
               list.append(
@@ -2286,24 +4044,24 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       list.hidden = !listMode && !textMode;
       manual.hidden = listMode || ['empty', 'notEmpty'].includes(op);
       second.hidden = op !== 'between';
-      keywordInput.placeholder = textMode ? '例如 装管反' : '';
+      keywordInput.placeholder = manyWords[op] ? '例如 剪线、装管、并带' : textMode ? '例如 装管反' : '';
       ruleHelp.textContent = listMode
         ? '搜索用于查找选项，勾选后再应用。'
-        : textMode ? '按文字匹配该列，查询时自动包含符合条件的新值。' : '';
+        : manyWords[op] ? '用顿号或逗号分开。' + (op === 'containsAny' ? '含任一词就选入，新增的匹配值也生效。' : '含任一词就排除。')
+          : textMode ? '按文字匹配该列，查询时自动包含符合条件的新值。' : '';
       ruleHelp.hidden = !ruleHelp.textContent;
       return load();
     }
-    content.append(
-      fixedField
+    const fieldControl = fixedField
         ? el(
             'p',
-            `筛选 ${window.BIFieldLabels.field(result, key, M.labels[key] || source().columns.find((c) => c.id === key)?.label || key)}`,
+            `筛选 ${options.label || window.BIFieldLabels.field(result, key, M.labels[key] || source().columns.find((c) => c.id === key)?.label || key)}`,
           )
         : select(
             '字段',
             [
               ...M.roles.map((k) => [k, window.BIFieldLabels.field(result, k, M.labels[k])]),
-              ...source().columns.map((c) => [c.id, c.label]),
+              ...M.analysisColumns(source()).map((c) => [c.id, c.label]),
             ],
             key,
             (v) => {
@@ -2313,10 +4071,22 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
               offset = 0;
               return load();
             },
-          ),
+          );
+    const rememberFilterShortcut = () => {
+      const current = source();
+      const chosen = options.pinField || filterColumn(key, current);
+      if (!M.analysisColumns(current).some((column) => column.id === chosen)) return;
+      const pins = quickFilterFields(current);
+      if (!pins.includes(chosen)) saveQuickFilterFields(current.id, [...pins, chosen]);
+      else if (options.pinField && !Object.hasOwn(config.quickFilterFields, current.id))
+        saveQuickFilterFields(current.id, pins);
+    };
+    content.append(
+      fieldControl,
       select(
         '规则',
-        M.operators.map((k) => [k, operatorLabels[k]]),
+        M.operators.flatMap((k) => [k, ...(['contains', 'notContains'].includes(k) ? [k + 'Any'] : [])])
+          .map((k) => [k, operatorLabels[k]]),
         op,
         (v) => {
           op = v;
@@ -2333,13 +4103,14 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       list,
     );
     const foot = el('div', undefined, 'lab-toolbar lab-filter-footer');
-    const applyFilter = markGuide(btn(
-        '应用筛选',
+    const applyFilter = btn(
+        options.staged ? '保存此条件' : '应用筛选',
         async () => {
           const input = ['in', 'notIn'].includes(op)
             ? [...selected]
             : ['empty', 'notEmpty'].includes(op)
               ? []
+              : manyWords[op] ? splitKeywords(keywordInput.value)
               : op === 'between'
                 ? [values[0], values[1]]
                 : [textOperators.includes(op) ? (keywordInput.value || '').trim() : values[0]];
@@ -2351,62 +4122,73 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
             description.textContent = '请填写规则内容或选择至少一个值。';
             return;
           }
+          const nextFilter = { field: key, op: manyWords[op] || op, values: input, caseSensitive: saved?.caseSensitive === true };
           try {
             M.query({
               ...filterQuery(),
-              filters: [
-                ...(options.onApply ? filterQuery().filters : removeEdited(filterQuery().filters)),
-                { field: key, op, values: input, caseSensitive: saved?.caseSensitive === true },
-              ],
+              filters: withLinked([
+                ...(options.onApply && !editingCondition ? filterQuery().filters : removeEdited(filterQuery().filters)),
+                nextFilter,
+              ]),
             });
           } catch (e) {
             description.textContent = e.message;
             return;
           }
-          const nextFilter = { field: key, op, values: input, caseSensitive: saved?.caseSensitive === true };
           if (options.onApply) await options.onApply(nextFilter);
-          else
-            updateView({
-              filters: [
-                ...removeEdited(filterQuery().filters),
-                nextFilter,
-              ],
-            });
+          else {
+            try {
+              updateView({ filters: [...removeEdited(filterQuery().filters), nextFilter] });
+            } catch (e) {
+              description.textContent = e.message;
+              return;
+            }
+            if (!fixedField || guidedStep || options.pinField) rememberFilterShortcut();
+          }
           dialog.close();
           if (!options.onApply) {
             await run(analyze);
-            if (result?.recordCount > 0) {
-              if (templateStep) advanceGuide('templateFilter', 'templatePick');
-              else if (guided) advanceGuide('filterOpen', 'filterReview');
-              else advanceGuide('filter', 'export');
+            if (guidedStep && result?.recordCount > 0) {
+              const next = guideMode === 'history' ? (guidedStep === 'process' ? 'reason' : 'historyCompare') :
+                guideMode === 'staff' ? (guidedStep === 'process' ? 'reason' : 'staffAnalysis') :
+                guideMode === 'import' ? 'export' : guideMode === 'template' ? 'templateSettings' : 'filterReview';
+              advanceGuide(guidedStep, next);
               render();
             }
           }
         },
         true,
-      ), 'filter');
+    );
     if (existing.length && !options.onApply)
       foot.append(
         btn(editingCondition ? '移除此条件' : '清除此列筛选', async () => {
+          if (options.pinField) rememberFilterShortcut();
           updateView({ filters: removeEdited(view().filters) });
           dialog.close();
           await run(analyze);
         }),
       );
+    if (guideHint) {
+      const exit = btn('退出当前引导', () => {
+        setGuideStep(null);
+        guideHint.remove();
+        guideHintNode?.closest?.('.lab-live-guide')?.remove();
+        exit.remove();
+      });
+      foot.append(exit);
+    }
     foot.append(btn('取消', () => dialog.close()), applyFilter);
     dialog.append(foot);
-    const previousPointer = guided ? guideTargets[0] : null;
-    if (previousPointer) previousPointer.removeAttribute(pointerAttribute);
     dialog.onclose = () => {
-      if (previousPointer?.isConnected && ['filterOpen', 'templateFilter'].includes(guideStep))
-        previousPointer.setAttribute(pointerAttribute, '');
+      if (previousPointer?.isConnected && guideStep === guidedStep) pointGuide(previousPointer);
       clearTimeout(searchTimer);
       token++;
       dialog.remove();
       if (invoker?.isConnected) invoker.focus();
+      else options.restoreFocus?.();
     };
     dialog.showModal();
-    guideFilterDialog(searchBox, '输入要找的不良，例如「装管反」。');
+    guideFilterDialog(fixedField ? searchBox : fieldControl, fixedField ? guideSearch : '先选择要筛选的字段。');
     const loading = showRule();
     if (listOperators.includes(op)) searchInput.focus();
     else if (!manual.hidden) keywordInput.focus();
@@ -2416,9 +4198,10 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     if (!result || result.empty) throw Error('先查询有效数据。');
     if (config.report.charts.length >= 24)
       throw Error('一份报告最多24张图，请先移除不需要的图表。');
-    const q = { ...view(), range: 'custom', start: result.range.start, end: result.range.end };
-    if (defect === '')
-      q.filters = [...q.filters, { field: 'defect', op: 'empty', values: [], caseSensitive: false }];
+    const q = { ...(result.query || drillQuery || panels.query()),
+      range: 'custom', start: result.range.start, end: result.range.end };
+    const localFilters = defect === '' ? [{ field: 'defect', op: 'empty', values: [], caseSensitive: false }] : [];
+    q.filters = window.AnalysisPanels.mergeFilters(q.filters, localFilters);
     config.report.charts.push({
       id: 'c-' + crypto.randomUUID(),
       sourceId: config.activeSource,
@@ -2430,13 +4213,14 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       dimension: q.dimension,
       metric: 'quantity',
       defect: defect || '',
+      ...(!drillQuery ? { localFilters } : {}),
     });
     save();
     if (guideStep === 'export' || guideStep === 'filterReview') {
       setGuideStep('report');
       render();
     }
-    notice('图表已加入横向A4报告，日期与筛选已固定，可继续加入其他图表。');
+    notice(drillQuery ? '已加入此明细筛选的图表。' : '图表已加入横向A4报告，保留日期并跟随当前来源的组合筛选。');
   }
   function chooseDefects() {
     if (!result || result.empty) throw Error('先查询有效数据。');
@@ -2540,7 +4324,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       );
     config.report.charts.forEach((c, index) => {
       const chartSource = config.sources.find((item) => item.id === c.sourceId);
-      const columns = chartSource?.columns || [];
+      const columns = M.analysisColumns(chartSource);
       const classification =
         c.sourceId === result?.sourceId
           ? window.BIFieldLabels.process(result)
@@ -2625,8 +4409,21 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     });
     const tools = el('div', undefined, 'lab-toolbar lab-report-actions');
     tools.append(el('strong', `已加入 ${config.report.charts.length} 张图`));
-    tools.append(
-      markGuide(btn(
+    const blocked = config.report.charts.flatMap((chart, index) => chart.scopePending ? [index + 1] : []);
+    if (blocked.length)
+      tools.append(el('p', `图表 ${blocked.join('、')} 的页面与专属条件超过20条。请减少条件或移除对应图表，再预览报告。`, 'lab-error'));
+    const scope = config.sharedAnalysis;
+    if (scope && config.report.charts.some((item) => item.sourceId === scope.sourceId &&
+        !Object.hasOwn(item, 'localFilters'))) {
+      const link = btn('旧图套用当前组合筛选', () => run(() => {
+        config.report.charts = reportChartsWithPageScope(scope, true);
+        save();
+        render();
+        notice('旧图已替换原筛选，之后跟随同来源的组合筛选。');
+      }));
+      tools.append(link, el('span', '保留图表日期、指标与按不良项拆分，替换旧图原筛选。', 'lab-muted'));
+    }
+    const preview = markGuide(btn(
         '预览横向A4',
         () =>
           run(async (token) => {
@@ -2643,43 +4440,53 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
             notice(`已排版${data.charts.length}张图表，共${plan.pages.length}页。`);
           }),
         true,
-      ), 'preview'),
-    );
+      ), 'preview');
+    preview.disabled = blocked.length > 0;
+    tools.append(preview);
     const reportExports = disclosure('导出报告', 'lab-export-actions');
     reportExports.id = 'labReportExports';
     const reportFormats = el('div', undefined, 'lab-config-actions');
     reportExports.append(reportFormats);
-    if (guideStep === 'saveReport') reportExports.open = true;
+    let printExcelButton;
     for (const [format, label] of [
       ['pdf', '导出PDF'],
       ['xlsx', '导出Excel'],
       ['png', '导出图片'],
-    ])
-      reportFormats.append(
-        markGuide(btn(label, () =>
-          run(async (token) => {
+    ]) {
+        const exportFormat = btn(label, () =>
+          runExport('正在' + label + '…', async (token) => {
             if (!plan || !snapshot) throw Error('请先预览报告；修改条件后需重新预览。');
             await flush();
+            if (token !== epoch) return;
             const r = await call('export', {
               format,
               snapshot: { revision: snapshot.revision, signature: snapshot.signature },
               pages: plan.pages,
             });
-            if (token === epoch && !r.cancelled) {
+            if (token === epoch) {
+              if (r.cancelled) return notice('已取消导出。');
               if (guideStep === 'saveReport') {
                 setGuideStep('complete');
                 render();
               }
-              notice('报告已导出。Excel包含打印版、可编辑图表、统计和筛选依据。');
+              notice(format === 'xlsx'
+                ? 'Excel 报告已导出，包含打印版、可编辑图表和筛选依据。'
+                : format === 'pdf' ? 'PDF 报告已导出。' : '报告图片已导出。');
             }
           }),
-        ), 'saveReport'),
-      );
-    if (plan && snapshot) tools.append(reportExports);
-    body.append(tools, list);
+        );
+        reportFormats.append(exportFormat);
+        if (format === 'xlsx') printExcelButton = exportFormat;
+    }
+    if (plan && snapshot) {
+      tools.append(reportExports);
+      markGuideDisclosure(reportExports, 'saveReport', printExcelButton);
+    }
+    body.append(tools);
     if (plan) {
-      const preview = el('div', undefined, 'lab-a4-preview');
+      const preview = el('section', undefined, 'lab-a4-preview');
       preview.id = 'labReportPreview';
+      preview.setAttribute('aria-label', '横向 A4 预览');
       plan.pages.forEach((p) => {
         const sheet = el('div', undefined, 'lab-a4-sheet');
         sheet.innerHTML = A.svg(p);
@@ -2687,6 +4494,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       });
       body.append(preview);
     }
+    body.append(list);
   }
   function move(index, delta) {
     const target = index + delta;
@@ -2698,35 +4506,127 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     save();
     render();
   }
+  async function prepareSettings(token) {
+    if (ready) return true;
+    const row = await client.open(ADDRESS);
+    if (token !== epoch) return false;
+    if (row.corrupt) throw Error(row.warning);
+    config = M.validate(row.data);
+    lastValid = structuredClone(config);
+    lastAnalysisPeriod = config.sharedAnalysis?.period ||
+      (M.periods.includes(config.tab) ? config.tab : 'day');
+    const scope = await client.open(REPORT_SCOPE);
+    if (token !== epoch) return false;
+    if (scope.corrupt) throw Error(scope.warning);
+    usualSources = scope.data?.sources || [];
+    const matching = await client.open(REPORT_PRODUCTION);
+    if (token !== epoch) return false;
+    if (matching.corrupt) throw Error(matching.warning);
+    reportProduction = matching.data?.sources || {};
+    const charts = await client.open(REPORT_CHARTS);
+    if (token !== epoch) return false;
+    if (charts.corrupt) throw Error(charts.warning);
+    reportChartPeriods = charts.data?.sources || {};
+    const d = await client.open(DRAFT);
+    if (token !== epoch) return false;
+    draft = d.corrupt ? null : d.data.source;
+    const calendarRow = await client.open(CALENDAR);
+    if (token !== epoch) return false;
+    if (calendarRow.corrupt) throw Error(calendarRow.warning);
+    calendar = C.validate(calendarRow.data);
+    const calendarDraft = await client.open(CALENDAR_DRAFT);
+    if (token !== epoch) return false;
+    draftCalendar =
+      draft &&
+      !calendarDraft.corrupt &&
+      calendarDraft.data.sourceId === draft.id &&
+      calendarDraft.data.rule
+        ? calendarDraft.data.rule
+        : structuredClone(calendar.sources[draft?.id] || C.ruleDefaults());
+    await panels.load();
+    if (token !== epoch) return false;
+    ready = true;
+    return true;
+  }
+  function syncFromHome(id, dates) {
+    if (!M.periods.includes(id)) throw Error('分析周期无效。');
+    const token = epoch;
+    const work = homeSync.catch(() => {}).then(async () => {
+      await runSettled;
+      if (token !== epoch || !unlocked() || !await prepareSettings(token) || source()?.kind !== 'defects')
+        return false;
+      drillQuery = null;
+      config.tab = lastAnalysisPeriod = id;
+      updateView({ start: '', end: '', ...dates });
+      if (!publishScope(panels.assertValid())) save();
+      await flush();
+      return token === epoch;
+    });
+    homeSync = work;
+    return work;
+  }
+  function whenScopeReady() {
+    return Promise.all([runSettled, homeSync.catch(() => {})]);
+  }
+  async function openHomeChartFilters({ sourceId, period: selectedPeriod, range, host }, refreshHome) {
+    const token = epoch;
+    await whenScopeReady();
+    if (!unlocked() || !await prepareSettings(token) || token !== epoch) return;
+    if (!M.periods.includes(selectedPeriod) ||
+        !config.sources.some((item) => item.id === sourceId && item.kind === 'defects'))
+      throw Error('首页的数据源或周期已变化，请刷新后再筛选。');
+    const shared = config.sharedAnalysis;
+    if (shared && (shared.sourceId !== sourceId || shared.period !== selectedPeriod))
+      throw Error('工作台的筛选范围已变化，请刷新首页后重试。');
+    const previous = { sourceId: config.activeSource, tab: config.tab, period: lastAnalysisPeriod };
+    config.activeSource = sourceId;
+    config.tab = lastAnalysisPeriod = selectedPeriod;
+    drillQuery = null;
+    const local = view();
+    const linked = inheritedFilters();
+    const applied = shared?.query || local;
+    // The published query includes filters inherited from another period.
+    // Keep those read-only so a Home edit cannot copy them into the local scheme.
+    const matches = (rule, others) => others.some((other) =>
+      window.AnalysisPanels.mergeFilters([rule], [other]).length === 1);
+    const filters = linked.length && shared
+      ? applied.filters.filter((rule) => matches(rule, local.filters) || !matches(rule, linked))
+      : applied.filters;
+    let committed = false;
+    const dialog = openCombinedFilters({
+      host,
+      title: '筛选首页图表',
+      help: '同一条件可勾选多个值。不同条件同时满足，应用后更新首页与当前周期的 BI 工作台。',
+      applyLabel: '应用全部条件',
+      query: { ...applied, filters, ...(range?.start && range?.end ? { range: 'custom', ...range } : {}) },
+      linked,
+      async onApply(nextFilters) {
+        if (token !== epoch || !unlocked() || source()?.id !== sourceId || period() !== selectedPeriod)
+          throw Error('工作区或分析周期已变化，请关闭窗口后重新筛选。');
+        updateView({ filters: nextFilters, range: applied.range, start: applied.start, end: applied.end,
+          ignorePendingDecisions: applied.ignorePendingDecisions });
+        const query = panels.assertValid();
+        await panels.flush();
+        publishScope(query);
+        await client.flush();
+        committed = true;
+        await refreshHome();
+      },
+    });
+    dialog.addEventListener('close', () => {
+      if (!committed && token === epoch && !active) {
+        config.activeSource = previous.sourceId;
+        config.tab = previous.tab;
+        lastAnalysisPeriod = previous.period;
+      }
+    }, { once: true });
+  }
   async function activate({ analyzeOnOpen = true } = {}) {
     active = true;
+    await whenScopeReady();
+    if (!active || !unlocked()) return;
     await run(async (token) => {
-      if (!ready) {
-        const row = await client.open(ADDRESS);
-        if (token !== epoch) return;
-        if (row.corrupt) throw Error(row.warning);
-        config = M.validate(row.data);
-        lastValid = structuredClone(config);
-        const d = await client.open(DRAFT);
-        if (token !== epoch) return;
-        draft = d.corrupt ? null : d.data.source;
-        const calendarRow = await client.open(CALENDAR);
-        if (token !== epoch) return;
-        if (calendarRow.corrupt) throw Error(calendarRow.warning);
-        calendar = C.validate(calendarRow.data);
-        const calendarDraft = await client.open(CALENDAR_DRAFT);
-        if (token !== epoch) return;
-        draftCalendar =
-          draft &&
-          !calendarDraft.corrupt &&
-          calendarDraft.data.sourceId === draft.id &&
-          calendarDraft.data.rule
-            ? calendarDraft.data.rule
-            : structuredClone(calendar.sources[draft?.id] || C.ruleDefaults());
-        ready = true;
-        render();
-        await panels.load();
-      }
+      if (!await prepareSettings(token)) return;
       render();
       if (analyzeOnOpen && M.periods.includes(config.tab)) await analyze();
     });
@@ -2749,12 +4649,18 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     clearTimeout(timer);
     if (!active) return;
     timer = setTimeout(async () => {
+      const now = new Date();
+      const expectedEnd = M.calendarRangeEnd(result?.dateFallback ? 'calendarDay' : result?.query?.range, now);
+      const refreshCalendar = M.periods.includes(config.tab) && expectedEnd && result.range &&
+        (requestedRange(result).end !== expectedEnd ||
+          (result.coverage?.open && now.getHours() >= 7));
       if (
         active &&
+        !document.hidden &&
         !busy &&
         ready &&
         unlocked() &&
-        config.sources.some((s) => s.confirmed && s.auto) &&
+        (refreshCalendar || config.sources.some((s) => s.confirmed && s.auto)) &&
         !document.querySelector?.('dialog[open]') &&
         !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)
       ) {
@@ -2777,7 +4683,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
                 );
             }
           }
-          if (changed) {
+          if (changed || refreshCalendar) {
             snapshot = null;
             plan = null;
             if (M.periods.includes(config.tab)) await analyze();
@@ -2801,7 +4707,9 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
   }
   return Object.freeze({
     activate,
-    startImportGuide,
+    syncFromHome,
+    openHomeChartFilters,
+    whenScopeReady,
     async openTab(tab, requested = null) {
       if (!['sources', 'analysis', 'report', ...M.periods].includes(tab))
         throw Error('未找到BI页面。');
@@ -2816,12 +4724,21 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
         config.activeSource = requested.sourceId;
       }
       config.tab = tabId;
-      if (requestedQuery) updateView(requestedQuery);
+      if (tabId === 'sources' && requested?.background) openSections.add('后台日报');
+      drillQuery = requested?.drill ? requestedQuery : null;
+      const ref = M.periods.includes(tabId) ? panels.reference() : null;
+      if (requestedQuery && !drillQuery && !ref?.from && !ref?.usedBy.length)
+        updateView(requestedQuery);
       page = 1;
       result = snapshot = plan = null;
       save();
       notice('');
       render();
+      if (tabId === 'sources' && requested?.background) {
+        const section = root()?.querySelector('#labBackgroundReports');
+        section?.querySelector('summary')?.focus({ preventScroll: true });
+        section?.scrollIntoView({ block: 'center' });
+      }
       if (M.periods.includes(config.tab)) await run(() => analyze({ publish: !requested?.drill }));
     },
     flush,
@@ -2829,9 +4746,13 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
       await flush();
       epoch++;
       busy = false;
+      exportTask = null;
+      readingAnalysis = false;
+      pendingPeriod = null;
       ready = false;
       client.detach();
       panels.clear();
+      drillQuery = null;
       result = null;
       snapshot = null;
       plan = null;
@@ -2840,6 +4761,7 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     },
     deactivate() {
       setGuideStep(null);
+      drillQuery = null;
       panels.invalidate();
       clearInterval(panelTimer);
       active = false;
@@ -2847,19 +4769,27 @@ window.createAnalysisStudioUI = ({ api, unlocked, renderTools = null }) => {
     },
     clear() {
       setGuideStep(null);
+      drillQuery = null;
       panels.clear();
       clearInterval(panelTimer);
       epoch++;
       active = false;
       busy = false;
+      exportTask = null;
+      readingAnalysis = false;
+      pendingPeriod = null;
       ready = false;
       clearTimeout(timer);
       client.detach();
       config = M.defaults();
+      usualSources = [];
+      reportChartPeriods = {};
+      advancedProduction = false;
       calendar = C.defaults();
       draftCalendar = C.ruleDefaults();
       draft = null;
       inspection = null;
+      productionWorkbook = null;
       files = [];
       importHistoryState = null;
       result = null;

@@ -403,7 +403,9 @@ test('workspace delete is discoverable, confirms its name, and can be recovered 
   const h = harness({ explicit: true, activeId: 'one' });
   await h.manager.open();
   const remove = () => h.all().find((node) => node['aria-label'] === '删除工作区：已有BI工作区');
-  assert.equal(remove().textContent, '删除');
+  assert(!remove(), 'the work area card has no duplicate destructive action');
+  await h.all().find((node) => node.tagName === 'button' && node.textContent === '其他设置').onclick();
+  assert.equal(remove().textContent, '删除工作区');
   await remove().onclick();
   assert(h.calls.find(({ method }) => method === 'confirm').message.includes('已有BI工作区'));
   assert(h.calls.find(({ method }) => method === 'confirm').message.includes('可随时恢复'));
@@ -420,6 +422,7 @@ test('workspace delete is discoverable, confirms its name, and can be recovered 
   assert.equal(h.calls.filter(({ method }) => method === 'managedReport').length, reportCalls,
     'recycle-bin selection does not load or edit the deleted workspace');
   await h.all().find((node) => node.tagName === 'button' && node.textContent === '恢复工作区').onclick();
+  await h.all().find((node) => node.tagName === 'button' && node.textContent === '其他设置').onclick();
   assert(remove());
   assert(h.body.textContent.includes('已恢复「已有BI工作区」'));
   assert(h.all().some((node) => node.textContent === '回收站（0）'));
@@ -429,6 +432,7 @@ test('cancelled or failed workspace deletion leaves its card available', async (
   for (const options of [{ confirm: false }, { deleteFailure: true }]) {
     const h = harness({ explicit: true, ...options });
     await h.manager.open();
+    await h.all().find((node) => node.tagName === 'button' && node.textContent === '其他设置').onclick();
     const remove = h.all().find((node) => node['aria-label'] === '删除工作区：已有BI工作区');
     await remove.onclick();
     assert(h.all().some((node) => node['aria-label'] === '删除工作区：已有BI工作区'));

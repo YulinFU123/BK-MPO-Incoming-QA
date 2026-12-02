@@ -70,7 +70,13 @@ test('seven primary entries follow the daily workflow and every child has a reac
 });
 test('global function lookup keeps route and action identities, Chinese search, and safe unknown results', () => {
   const all = navigation.search('');
-  assert.equal(all.length, 42);
+  assert.equal(all.length, 41);
+  assert.deepEqual(navigation.search('文件夹自由分析', 'bi').map((item) => item.id), ['bi-center']);
+  assert.deepEqual(navigation.search('BI自由分析', 'bi').map((item) => item.id), ['bi-center']);
+  assert.deepEqual(navigation.search('首页分析', 'bi').map((item) => item.id), ['home']);
+  assert.deepEqual(navigation.search('公用工具 标签', 'bi').map((item) => item.id), ['label-studio']);
+  assert.deepEqual(navigation.search('公用工具 标签', 'records'), []);
+  assert.deepEqual(navigation.search('数据分析 BI工作台', 'bi').map((item) => item.id), ['bi-center']);
   for (const id of original)
     assert.ok(
       all.some((item) => item.kind === 'route' && item.id === id),
@@ -85,16 +91,12 @@ test('global function lookup keeps route and action identities, Chinese search, 
   }
   assert.ok(Object.isFrozen(navigation.routes) && Object.isFrozen(navigation.routes[0]));
 });
-test('context buttons use actual page operations instead of sending every page to quantity import', () => {
-  assert.deepEqual(navigation.contextActions('legacy-records'), [
-    'import-record-xlsx',
-    'export-records',
-  ]);
-  assert.deepEqual(navigation.contextActions('legacy-entry'), [
-    'batch-scan',
-    'route:legacy-settings',
-  ]);
-  assert.deepEqual(navigation.contextActions('legacy-analysis'), ['export-analysis']);
+test('context buttons omit in-page duplicates while global lookup keeps their actions', () => {
+  for (const view of ['legacy-records', 'legacy-analysis', 'legacy-followup', 'import'])
+    assert.deepEqual(navigation.contextActions(view), []);
+  assert.deepEqual(navigation.contextActions('legacy-entry'), ['route:legacy-settings']);
+  assert.ok(navigation.search('批量扫码', 'records').some((item) => item.id === 'batch-scan'));
+  assert.ok(navigation.search('导出异常', 'records').some((item) => item.id === 'export-records'));
   for (const route of navigation.routes)
     for (const id of navigation.contextActions(route.id))
       assert.ok(

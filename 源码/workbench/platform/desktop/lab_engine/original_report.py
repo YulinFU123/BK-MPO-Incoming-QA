@@ -182,6 +182,31 @@ def write_row(parent, number, values, styles=(), height=None):
             text.text = office_text(value)
 
 
+def detail_border_formats(styles):
+    """Add the same four-sided border to each supplied base cell format."""
+    borders = styles.find(tag(X, 'borders'))
+    border_id = str(len(borders))
+    border = add(borders, X, 'border')
+    for edge in ('left', 'right', 'top', 'bottom'):
+        add(add(border, X, edge, style='thin'), X, 'color', rgb='FF000000')
+    add(border, X, 'diagonal')
+    borders.set('count', str(len(borders)))
+    formats = styles.find(tag(X, 'cellXfs'))
+    converted = {}
+
+    def bordered(base='0'):
+        base = int(base)
+        if base not in converted:
+            record = deepcopy(formats[base])
+            record.attrib.update(borderId=border_id, applyBorder='1')
+            converted[base] = str(len(formats))
+            formats.append(record)
+            formats.set('count', str(len(formats)))
+        return converted[base]
+
+    return bordered
+
+
 def owner_key(row):
     return None if row[OWNER] in (None, '') else str(row[OWNER])
 
@@ -239,7 +264,7 @@ def write_pivot(parts, archive, index, category, rows, owners, start, *, prototy
     indexes = {key: {value: pos for pos, value in enumerate(values)} for key, values in axis.items()}
     for row in rows:
         record = add(records, X, 'r')
-        for col, value in enumerate(row):
+        for col, value in enumerate(row[:len(HEADERS)]):
             if col in indexes:
                 key = owner_key(row) if col == OWNER else value
                 add(record, X, 'x', v=indexes[col][key])
@@ -524,15 +549,24 @@ def readable_total_layout(sheet, drawing, data_rows, charts):
 
 
 def write_sheet(parts, archive, part, drawing_part, charts, rows, summary=(), drawing_shift=0,
-                pivot=None, *, chart_layout='original'):
+                pivot=None, *, chart_layout='original', detail_format):
     sheet = clean(read(archive, part))
     data = sheet.find(tag(X, 'sheetData'))
-    styles = [cell.get('s') for cell in data[0]]
+    saved_styles = {cell.get('r'): cell.get('s', '0') for cell in data[0]}
+    header_styles = [detail_format(saved_styles.get(f'{get_column_letter(index)}1', '0'))
+                     for index in range(1, len(HEADERS) + 1)]
+    body_styles = [detail_format()] * len(HEADERS)
+    for column in sheet.findall(f'{tag(X, "cols")}/{tag(X, "col")}'):
+        if column_style := column.get('style'):
+            first = int(column.get('min')) - 1
+            last = min(len(HEADERS), int(column.get('max')))
+            if first < last:
+                body_styles[first:last] = [detail_format(column_style)] * (last - first)
     height = data[0].get('ht')
     data.clear()
-    write_row(data, 1, HEADERS, styles, height)
+    write_row(data, 1, HEADERS, header_styles, height)
     for position, row in enumerate(rows, 2):
-        write_row(data, position, row)
+        write_row(data, position, row, body_styles)
     for position, values, style in summary:
         write_row(data, position, values, style)
     end = max(len(rows) + 1, summary[-1][0] if summary else 1)
@@ -578,14 +612,15 @@ def drawing_charts(archive, drawing, sheet):
     links = part_links(archive, drawing)
     charts = {}
     for anchor in read(archive, drawing):
-        ref = anchor.find(f'.//{tag(C, "chart")}')
-        if ref is None:
+        refs = anchor.findall(f'.//{tag(D, "graphicFrame")}//{tag(C, "chart")}')
+        if not refs:
             raise ValueError(f'模板「{sheet}」的绘图区需要使用分类柱形图。')
-        rid = ref.attrib[tag(R, 'id')]
-        kind, part = links[rid]
-        if kind != 'chart' or rid in charts:
-            raise ValueError(f'模板「{sheet}」的图表关系无效。')
-        charts[rid] = part
+        for ref in refs:
+            rid = ref.get(tag(R, 'id'))
+            kind, part = links.get(rid, (None, None))
+            if kind != 'chart' or rid in charts:
+                raise ValueError(f'模板「{sheet}」的图表关系无效。')
+            charts[rid] = part
     return charts
 
 
@@ -738,6 +773,8 @@ def add_chart_pages(parts, archive, charts, template_chart, title, sheet_name, f
 
 def build(archive, template, rows, chart_layout='original'):
     parts = {}
+    styles = clean(read(archive, 'xl/styles.xml'))
+    detail_format = detail_border_formats(styles)
     categories = template.categories
     buckets = {reason: category.name for category in categories for reason in category.reasons}
     grouped = {category.name: [] for category in categories}
@@ -783,7 +820,8 @@ def build(archive, template, rows, chart_layout='original'):
         for chart in category.charts.values():
             write_chart(parts, archive, chart, category, owners, counts, header)
         write_sheet(parts, archive, category.part, category.drawing, category.charts, members,
-                    summary, header - category.header, category.pivot if members else None)
+                    summary, header - category.header, category.pivot if members else None,
+                    detail_format=detail_format)
     output_sheets = [('总表', template.total), *((category.name, category.part) for category in categories)]
     if chart_layout != 'original':
         summary_name, summary_part, extra = add_reason_summary(parts, template, rows, buckets)
@@ -794,7 +832,8 @@ def build(archive, template, rows, chart_layout='original'):
                             [(0, ('图表计数', [count for label, count in extra], 1, 'C'))])
     if chart_layout == 'original':
         overview = template.charts
-    print_area = write_sheet(parts, archive, template.total, template.drawing, overview, rows, chart_layout=chart_layout)
+    print_area = write_sheet(parts, archive, template.total, template.drawing, overview, rows,
+                             chart_layout=chart_layout, detail_format=detail_format)
     workbook = ET.Element(tag(X, 'workbook'))
     book_view = add(workbook, X, 'bookViews')
     add(book_view, X, 'workbookView', activeTab=0)
@@ -817,8 +856,8 @@ def build(archive, template, rows, chart_layout='original'):
             rels.append((rid, 'pivotCacheDefinition', rel_target('xl/workbook.xml', part)))
     parts['xl/workbook.xml'] = xml(workbook)
     parts['xl/_rels/workbook.xml.rels'] = relationships(rels)
-    for part in ('xl/theme/theme1.xml', 'xl/styles.xml'):
-        parts[part] = archive.read(part)
+    parts['xl/theme/theme1.xml'] = archive.read('xl/theme/theme1.xml')
+    parts['xl/styles.xml'] = xml(styles)
     properties = ET.Element(tag(CP, 'coreProperties'))
     add(properties, DC, 'creator').text = 'BK_MPO_ANALYSIS_REPORT'
     parts['docProps/core.xml'] = xml(properties)
@@ -960,12 +999,15 @@ def template_daily_groups(path):
 
 def export(template, output, source, filtered, template_map=None, sn_required=True, rate_report=None,
            *, chart_layout='original', reason_order=(), reason_groups=(), daily_rows=None,
-           daily_title='', daily_reason_groups=None, template_rate=None, sheet_reasons=None):
-    template, output = Path(template), Path(output)
-    if template.suffix.lower() != '.xlsx' or output.suffix.lower() != '.xlsx':
+           daily_title='', daily_reason_groups=None, template_rate=None, sheet_reasons=None, report_builder=None,
+           process_tabs=None, workbench_charts=()):
+    template, output = Path(template) if template is not None else None, Path(output)
+    if (template is not None and template.suffix.lower() != '.xlsx') or output.suffix.lower() != '.xlsx':
         raise ValueError('请选择 XLSX 模板，并保存为 XLSX。')
-    if template.resolve() == output.resolve():
+    if template is not None and template.resolve() == output.resolve():
         raise ValueError('输出路径不能与原始模板相同。')
+    if template is None and chart_layout != 'reason-columns':
+        raise ValueError('内置日报使用按判定原因分表排版。')
     if chart_layout not in TOTAL_CHART_LAYOUTS:
         raise ValueError('总表图表排版设置无效。')
     if not filtered:
@@ -978,12 +1020,52 @@ def export(template, output, source, filtered, template_map=None, sn_required=Tr
         if missing:
             raise ValueError('当前数据源缺少原表字段：' + '、'.join(missing))
     rows, skipped = build_rows(source, filtered, template_map, sn_required)
+    custom_options = {}
+    included = ()
+    if report_builder is not None:
+        from .daily_report_builder import PRESET, build_chart_input
+        used_ids = set(filter(None, columns.values()))
+        extra = [c for c in source['columns'] if c['id'] not in used_ids]
+        seen_headers = set(HEADERS)
+        extra_headers = []
+        for col in extra:
+            label, sequence = col['label'], 1
+            while label in seen_headers:
+                sequence += 1
+                label = f"{col['label']}（{sequence}）"
+            seen_headers.add(label)
+            extra_headers.append(label)
+
+        def project(record):
+            values = record['values']
+            native = [values.get(columns[header]) if columns.get(header) else None for header in HEADERS]
+            if sn_required and columns.get('容器号') and not str(native[0] if native[0] is not None else '').strip():
+                return None
+            return [*native, *(values.get(col['id']) for col in extra)]
+
+        rows = [item for record in filtered if (item := project(record)) is not None]
+        daily_detail = [item for record in (daily_rows or ()) if (item := project(record)) is not None]
+        custom, included = build_chart_input(source, filtered, report_builder, project, columns)
+        daily_custom, _ = build_chart_input(source, daily_rows or (), report_builder, project, columns)
+        custom_options = {
+            'custom_groups': custom,
+            'daily_custom_groups': daily_custom,
+            'daily_group_ids': report_builder.get('dailySheetIds'),
+            'chart_options': {
+                'default': {'labels': 'vertical'},
+                'groups': {sheet['id']: {'type': sheet['chart'], 'sort': sheet['sort'],
+                                         'labels': 'vertical'} for sheet in report_builder['sheets']},
+            },
+            'extra_headers': extra_headers,
+            'owner_totals': template is None and report_builder.get('preset') == PRESET,
+        }
     if not rows:
         raise ValueError('导出记录里「容器号/SN」全部为空，请先在来源里映射该列或补齐数据。')
     rate_prototype = rate_visual = None
-    rate_slots = ()
+    rate_slots = daily_rate_slots = leading_rate_slots = ()
     try:
-        with ZipFile(template) as archive:
+        from .builtin_daily_layout import workbook
+        with ZipFile(template if template is not None else workbook()) as archive:
             sheet_parts = template_sheet_parts(archive)
             layout_only = 'container' not in sheet_parts
             if layout_only and chart_layout != 'reason-columns':
@@ -991,35 +1073,84 @@ def export(template, output, source, filtered, template_map=None, sn_required=Tr
             if chart_layout == 'reason-columns':
                 from . import reason_column_report
                 if template_rate is not None:
-                    from .rate_report import template_prototype, template_rate_chart_count, template_visual
+                    if template_rate.get('layout') == 'groupedDaily':
+                        custom_options.update(rate_section_label='不良率趋势', personnel_layout=True)
+                    from .rate_report import template_prototype, template_rate_overview_roles, template_visual
                     rate_prototype = template_prototype(archive, sheet_parts)
                     rate_visual = template_visual(archive, sheet_parts)
+                    overview_roles = template_rate_overview_roles(template_rate)
                     rate_slots = tuple(f'xl/charts/totalRateSlot{i}.xml'
-                                       for i in range(1, template_rate_chart_count(template_rate) + 1))
+                                       for i in range(1, len(overview_roles) + 1))
+                    if template_rate.get('byProcessSheet'):
+                        custom_options['process_overview_slots'] = {
+                            section['label']: slot for section, slot in zip(
+                                template_rate['sections'][1:], rate_slots[1:], strict=True)}
+                    if report_builder is not None:
+                        leading_rate_slots = tuple(slot for slot, role in zip(rate_slots, overview_roles, strict=True)
+                                                   if role == 'summary')
+                        from .rate_report import template_daily_rate_chart_count
+                        daily_rate_slots = tuple(f'xl/charts/dailyRateSlot{i}.xml'
+                                                 for i in range(1, template_daily_rate_chart_count(template_rate) + 1))
                 spec = (reason_column_report.reference_template(archive, template, sheet_parts)
                         if layout_only else rules(archive, template, sheet_parts))
-                daily_detail = (build_rows(source, daily_rows, template_map, sn_required)[0]
-                                if daily_rows is not None else None)
+                if report_builder is None:
+                    daily_detail = (build_rows(source, daily_rows, template_map, sn_required)[0]
+                                    if daily_rows is not None else None)
+                rate_columns = 3
+                if template_rate and template_rate.get('byProcessSheet'):
+                    # Longer periods need a wider plot for every horizontal M/D label on A4.
+                    days = len(template_rate['days'])
+                    rate_columns = 1 if days > 14 else 2 if days > 7 else 3
                 payload, groups, sheets, overview_count, reason_pages = reason_column_report.build(
                     archive, spec, rows, reason_order, reason_groups=reason_groups,
                     daily_rows=daily_detail, daily_title=daily_title, daily_reason_groups=daily_reason_groups,
-                    rate_slots=rate_slots, sheet_reasons=sheet_reasons)
+                    rate_slots=rate_slots, sheet_reasons=sheet_reasons, daily_rate_slots=daily_rate_slots,
+                    leading_rate_slots=leading_rate_slots, leading_rows=max(1, ceil(len(leading_rate_slots) / rate_columns)),
+                    short_reason_labels=template is None and (daily_rows is not None or bool(process_tabs)),
+                    **custom_options, **(process_tabs or {}))
             else:
                 spec = rules(archive, template, sheet_parts)
                 payload, groups, sheets, overview_count = build(archive, spec, rows, chart_layout)
     except (BadZipFile, KeyError, ET.ParseError, AttributeError, TypeError, IndexError, StopIteration) as exc:
+        if template is None:
+            raise ValueError('无法生成内置日报的 Excel 排版。') from exc
         raise ValueError('无法读取原表模板的透视表、图表或排版，请选择原始异常品查询工作簿。') from exc
     rate_summary = None
     if template_rate is not None:
         from .rate_report import append_template_rate
         payload, rate_summary = append_template_rate(payload, template_rate, prototype=rate_prototype,
-                                                    overview_slots=rate_slots, reference_visual=rate_visual)
+                                                    overview_slots=rate_slots, reference_visual=rate_visual,
+                                                    **({'daily_slots': daily_rate_slots} if report_builder is not None else {}))
         if rate_summary is not None:
             sheets.insert(rate_summary['sheetIndex'], rate_summary['sheet'])
     elif rate_report is not None:
         from .rate_report import append_trend
         payload, rate_summary = append_trend(payload, rate_report)
         sheets.append(rate_summary['sheet'])
+    if workbench_charts:
+        from .workbench_chart_sheet import append
+        payload = append(payload, workbench_charts, sheets)
+    write_new_workbook(output, payload)
+    result = {'recordCount': len(rows), 'groups': groups, 'uncategorized': len(rows) - sum(groups.values()),
+              'skippedBlankSn': skipped, 'fileName': output.name,
+              'sheets': sheets,
+              'chartLayout': chart_layout, 'overviewChartCount': overview_count,
+              'totalChartPages': overview_count if chart_layout == 'readable' else int(bool(overview_count))}
+    if chart_layout == 'reason-columns':
+        result['totalChartPages'] = reason_pages
+        if report_builder is not None:
+            result['uncategorized'] = 0
+            result['notSelectedForSheet'] = len(rows) - len(included)
+        elif sheet_reasons is not None:
+            uncategorized = sum(not str(row[REASON] or '').strip() for row in rows)
+            result['notSelectedForSheet'] = result['uncategorized'] - uncategorized
+            result['uncategorized'] = uncategorized
+    if rate_summary is not None:
+        result['rateReport'] = rate_summary
+    return result
+
+
+def write_new_workbook(output, payload):
     try:
         with output.open('xb') as destination:
             try:
@@ -1030,17 +1161,3 @@ def export(template, output, source, filtered, template_map=None, sn_required=Tr
                 raise
     except FileExistsError as exc:
         raise ValueError('输出文件已存在，请使用新的文件名。') from exc
-    result = {'recordCount': len(rows), 'groups': groups, 'uncategorized': len(rows) - sum(groups.values()),
-              'skippedBlankSn': skipped, 'fileName': output.name,
-              'sheets': sheets,
-              'chartLayout': chart_layout, 'overviewChartCount': overview_count,
-              'totalChartPages': overview_count if chart_layout == 'readable' else int(bool(overview_count))}
-    if chart_layout == 'reason-columns':
-        result['totalChartPages'] = reason_pages
-        if sheet_reasons is not None:
-            uncategorized = sum(not str(row[REASON] or '').strip() for row in rows)
-            result['notSelectedForSheet'] = result['uncategorized'] - uncategorized
-            result['uncategorized'] = uncategorized
-    if rate_summary is not None:
-        result['rateReport'] = rate_summary
-    return result

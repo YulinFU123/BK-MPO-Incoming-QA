@@ -1,4 +1,5 @@
 """Synthetic offline XLSX -> original BI -> read-only homepage projection."""
+from datetime import date, timedelta
 from pathlib import Path
 import hashlib
 import importlib.util
@@ -9,12 +10,13 @@ import uuid
 import openpyxl
 
 PLATFORM = Path(__file__).resolve().parents[1]
+BI_SOURCE = Path(os.environ.get('PLATFORM_BI_TEST_SOURCE') or PLATFORM.parent / 'bi')
 ROOT = Path(os.environ['PLATFORM_QA_ROOT']) / ('bi-home-' + uuid.uuid4().hex)
 ROOT.mkdir(parents=True)
 spec = importlib.util.spec_from_file_location('worker_home_tests', PLATFORM / 'desktop/bi-worker.py')
 worker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(worker)
-panel, _ = worker.prepare(PLATFORM.parent / 'bi', ROOT / 'initial')
+panel, _ = worker.prepare(BI_SOURCE, ROOT / 'initial')
 import daily
 
 
@@ -27,15 +29,21 @@ class HomeTests(unittest.TestCase):
         self.q = {'start': '2026-10-01', 'end': '2026-10-30', 'grain': 'day', 'filters': {}, 'page': 1, 'pageSize': 10}
         self.pref = {'mode': 'auto', 'channel': 'auto', 'dailyScope': '', 'employee': ''}
 
-    def file(self, quantities=(100,), date='2026-10-29', items=None, employee='合成员工', folder=None, preheader=True):
+    def file(self, quantities=(100,), date='2026-10-29', items=None, employee='合成员工', folder=None,
+             preheader=True, process_fields=None):
         folder = folder or self.base
         folder.mkdir(exist_ok=True)
         file = folder / ('data' + uuid.uuid4().hex + '.xlsx')
         book = openpyxl.Workbook(); sheet = book.active
         if preheader: sheet.append(['Synthetic source'])
-        sheet.append(['Work Date', 'Workflow Category in Charge', 'Employee in Charge', 'Resource Name Category', 'Connector Type', 'Shift', 'Sum of Qty', 'Disposition Type', 'Defect Code', 'SN', 'NC Number'])
+        if process_fields is None:
+            process_fields = {'Workflow Category in Charge': ['装管'] * len(quantities)}
+        sheet.append(['Work Date', 'Employee in Charge', 'Resource Name Category', 'Connector Type', 'Shift',
+                      'Sum of Qty', 'Disposition Type', 'Defect Code', 'SN', 'NC Number', *process_fields])
         for i, qty in enumerate(quantities):
-            sheet.append([date, '装管', employee, 'BK_5F', 'MPO-MPO', '白班', qty, 'Scrap', items[i] if items else '装管反', '0012' if i < 2 else '12', 'NC-' + str(i)])
+            sheet.append([date, employee, 'BK_5F', 'MPO-MPO', '白班', qty, 'Scrap',
+                          items[i] if items else '装管反', '0012' if i < 2 else '12', 'NC-' + str(i),
+                          *(values[i] for values in process_fields.values())])
         book.save(file); book.close()
         return file
 
@@ -51,8 +59,93 @@ class HomeTests(unittest.TestCase):
         before = [hashlib.sha256(p.read_bytes()).hexdigest() for p in (file, db)]
         r = self.home()
         self.assertEqual((r['state'], r['quantity'], r['rowCount']), ('available', 100, 1))
+        self.assertEqual((r['grouping']['label'], r['grouping']['sourceColumn']),
+                         ('责任工序', 'Workflow Category in Charge'))
         self.assertIsNone(r['rate']); self.assertEqual(r['unit'], 'pcs')
         self.assertEqual(before, [hashlib.sha256(p.read_bytes()).hexdigest() for p in (file, db)])
+
+    def test_daily_original_responsibility_drives_ranking_filters_and_drill(self):
+        file = self.file((12, 8, 4), process_fields={
+            'Workflow Category in Charge': ['旧工序'] * 3,
+            'Workflow Step Name': ['检验', '包装', '测试'],
+            'Workflow Step in Charge': ['CN-MPO-装管', 'CN-MMC-剪线', 'CN-LCD-装管'],
+            '责任工序': ['装管', '剪线', ''],
+        })
+        self.ingest(file)
+        result = self.home()
+        self.assertEqual((result['grouping']['label'], result['grouping']['sourceColumn']), ('责任工序', '责任工序'))
+        self.assertEqual(result['processes'], [
+            {'value': '装管', 'count': 12}, {'value': '剪线', 'count': 8}, {'value': '', 'count': 4},
+        ])
+        self.assertEqual(result['options']['process'], ['剪线', '装管'])
+        self.q['filters'] = {'process': '装管'}
+        filtered = self.home()
+        self.assertEqual((filtered['quantity'], filtered['rows'][0]['process']), (12, '装管'))
+        self.q['filters'] = {}
+        drill = self.home(biFilter={'field': 'process', 'value': '剪线'}, exportRows=True)
+        self.assertEqual((drill['quantity'], [row['process'] for row in drill['rows']]), (8, ['剪线']))
+        blank = self.home(biFilter={'field': 'process', 'value': ''})
+        self.assertEqual(blank['quantity'], 4)
+
+    def test_history_verified_step_preserves_shared_report_filter_and_saved_mapping(self):
+        self.pref['channel'] = 'history'
+        self.file((12, 8), folder=self.base / '每日原表', preheader=False, process_fields={
+            'Workflow Step Name': ['检验', '包装'],
+            'Workflow Step in Charge': ['CN-MPO-装管', 'CN-MMC-剪线'],
+            'Process Type in Charge': ['MPO', 'MMC'],
+        })
+        config = panel.engine.default_config()
+        config['fieldmap']['Workflow Step Name'] = {'role': '责任工序', 'show': True}
+        config['rules'] = [{'enabled': True, 'col': 'Workflow Step Name', 'op': '等于', 'vals': ['检验']}]
+        panel.engine.save_config_file(self.base, config)
+        config_file = self.base / 'config.json'
+        before = config_file.read_bytes()
+        result = self.home()
+        self.assertEqual(result['quantity'], 12)
+        self.assertEqual((result['grouping']['label'], result['grouping']['sourceColumn']),
+                         ('责任工序', 'Workflow Step in Charge'))
+        self.assertEqual(result['processes'], [{'value': 'CN-MPO-装管', 'count': 12}])
+        self.assertEqual(result['options']['process'], ['CN-MPO-装管'])
+        self.assertEqual(config_file.read_bytes(), before)
+        self.assertEqual(self.home(biFilter={'field': 'process', 'value': '检验'})['quantity'], 0)
+
+    def test_history_omits_report_and_product_when_responsibility_is_unknown(self):
+        self.pref['channel'] = 'history'
+        self.file(folder=self.base / '每日原表', preheader=False, process_fields={
+            'Workflow Step Name': ['检验'], 'Process Type in Charge': ['MPO'],
+        })
+        for wrong in ('Workflow Step Name', 'Process Type in Charge'):
+            with self.subTest(wrong=wrong):
+                config = panel.engine.default_config()
+                config['fieldmap'][wrong] = {'role': '责任工序', 'show': True}
+                panel.engine.save_config_file(self.base, config)
+                result = self.home()
+                self.assertEqual(result['quantity'], 100)
+                self.assertEqual(result['grouping']['sourceColumn'], '')
+                self.assertIn('责任工序', result['grouping']['reason'])
+                self.assertEqual((result['processes'], result['options']['process'], result['rows'][0]['process']),
+                                 ([], [], ''))
+                self.assertEqual(self.home(biFilter={'field': 'process', 'value': ''})['quantity'], 0)
+
+    def test_history_preserves_configured_generic_process_with_neutral_label(self):
+        self.pref['channel'] = 'history'
+        self.file(folder=self.base / '每日原表', preheader=False, process_fields={'工序': ['装管']})
+        config = panel.engine.default_config()
+        config['fieldmap']['工序'] = {'role': '责任工序', 'show': True}
+        panel.engine.save_config_file(self.base, config)
+        result = self.home()
+        self.assertEqual((result['grouping']['label'], result['grouping']['sourceColumn']), ('工序', '工序'))
+        self.assertEqual(result['processes'], [{'value': '装管', 'count': 100}])
+
+    def test_daily_scope_retains_legacy_rows_after_source_adds_responsibility_column(self):
+        self.ingest(self.file((12,), '2026-10-28'))
+        self.ingest(self.file((8,), process_fields={
+            'Workflow Category in Charge': ['旧工序'], '责任工序': ['剪线'], '报告工序': ['测试'],
+        }))
+        result = self.home()
+        self.assertEqual(result['quantity'], 20)
+        self.assertEqual(result['processes'], [{'value': '装管', 'count': 12}, {'value': '剪线', 'count': 8}])
+        self.assertEqual(result['grouping']['sourceColumn'], 'Workflow Category in Charge / 责任工序')
 
     def test_multiple_scopes_require_selection_and_never_sum(self):
         self.ingest(self.file((100,)), 'Synthetic A'); self.ingest(self.file((200,)), 'Synthetic B')
@@ -101,6 +194,43 @@ class HomeTests(unittest.TestCase):
     def test_verified_zero_remains_valid_bi_data(self):
         self.ingest(self.file((0,)))
         r = self.home(); self.assertEqual(r['state'], 'available'); self.assertEqual(r['quantity'], 0)
+
+    def test_calendar_overview_uses_explicit_anchor_and_distinguishes_zero(self):
+        self.ingest(self.file((5,), '2025-12-01'))
+        self.ingest(self.file((0,), '2025-12-02'))
+        r = self.home(query={**self.q, 'periodOverview': True, 'periodAnchor': '2025-12-02'})
+        self.assertEqual((r['range'], r['quantity']), ({'start': '2025-12-02', 'end': '2025-12-02'}, 0))
+        self.assertEqual(len(r['periodTrend']), 14)
+        self.assertIsNone(r['periodTrend'][0]['quantity'])
+        compare = r['periodComparison']
+        self.assertEqual((compare['previous']['quantity'], compare['current']['quantity']), (5, 0))
+        self.assertEqual((compare['complete'], compare['delta'], compare['changeRate']), (True, -5, -1))
+        self.assertEqual(r['issueChanges']['rows'], [{'value': '装管反', 'current': 0, 'previous': 5, 'delta': -5}])
+        exported = self.home(query={**self.q, **r['range']}, exportRows=True)
+        self.assertEqual(r['revision'], exported['revision'])
+        self.assertEqual(len(exported['rows']), 1)
+
+    def test_calendar_overview_aligns_partial_week_but_does_not_guess_missing_days(self):
+        for day, qty in [('2026-11-09', 6), ('2026-11-11', 12), ('2026-11-16', 8), ('2026-11-17', 2)]:
+            self.ingest(self.file((qty,), day))
+        r = self.home(query={**self.q, 'grain': 'week', 'periodOverview': True, 'periodAnchor': '2026-11-17'})
+        self.assertEqual(len(r['periodTrend']), 8)
+        compare = r['periodComparison']
+        self.assertEqual(r['range'], {'start': '2026-11-16', 'end': '2026-11-17'})
+        self.assertEqual((compare['previous']['start'], compare['previous']['end']), ('2026-11-09', '2026-11-10'))
+        self.assertEqual((compare['current']['quantity'], compare['previous']['quantity']), (10, 6))
+        self.assertEqual((compare['previous']['covered'], compare['previous']['days']), (1, 2))
+        self.assertFalse(compare['complete'])
+        self.assertIsNone(compare['delta'])
+        self.assertEqual((r['issueChanges']['state'], r['issueChanges']['rows']), ('incomplete', []))
+
+    def test_calendar_overview_returns_local_yesterday_when_legacy_data_is_older(self):
+        self.ingest(self.file((19,), '2025-01-01'))
+        cutoff = (date.today() - timedelta(days=1)).isoformat()
+        result = self.home(query={**self.q, 'periodOverview': True})
+        self.assertEqual(result['range'], {'start': cutoff, 'end': cutoff})
+        self.assertEqual(result['state'], 'empty')
+        self.assertIsNone(result['periodComparison']['current']['quantity'])
 
     def test_export_and_pages_share_revision_and_sum(self):
         self.ingest(self.file(tuple(range(1, 16))))

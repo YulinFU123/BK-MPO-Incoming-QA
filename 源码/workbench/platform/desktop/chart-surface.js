@@ -41,23 +41,17 @@
       throw Error('图表周期与数据长度不一致。');
     const values = series.flatMap((line) => line.values);
     const domain = scale(values, !percent && values.filter(finite).every(Number.isInteger));
-    const chars = Math.max(
-      6,
-      ...values.filter(finite).map((value) => format(value, percent).length),
-    );
+    const chars = values.reduce((max, value) =>
+      finite(value) ? Math.max(max, format(value, percent).length) : max, 1);
     const labelChars = Math.max(
       0,
       ...labels.map((label) =>
         [...String(label)].reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 2 : 1), 0),
       ),
     );
-    const compactChars = Math.max(
-      1,
-      ...values.filter(finite).map((value) => format(value, percent).length),
-    );
     const gap = compact
-        ? Math.max(42, compactChars * 6 + 14, labelChars * 5.5 + 12)
-        : Math.max(56, chars * 7.2 + 22, labelChars * 7 + 16),
+        ? Math.max(42, chars * 6 + 14, labelChars * 5.5 + 12)
+        : Math.max(56, Math.max(chars, 6) * 7.2 + 22, labelChars * 7 + 16),
       left = compact
         ? Math.max(40, format(domain.max, percent).length * 6 + 14)
         : Math.max(68, format(domain.max, percent).length * 7 + 20),
@@ -87,7 +81,179 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
-  function plot(labels, lines, options, geometry, seriesOffset = 0) {
+  const renderedData = new WeakMap();
+  function animateUpdate(node, key, data) {
+    const owner = node?.ownerDocument;
+    const browser = owner?.defaultView;
+    if (!key || typeof node?.animate !== 'function' || !browser) return;
+    let cache = renderedData.get(owner);
+    if (!cache) {
+      cache = new Map();
+      renderedData.set(owner, cache);
+    }
+    const signature = JSON.stringify(data);
+    const previous = cache.get(key);
+    cache.delete(key);
+    cache.set(key, signature);
+    if (cache.size > 96) cache.delete(cache.keys().next().value);
+    const theme = owner.documentElement?.dataset;
+    if (signature === previous || [theme?.theme, theme?.fusionTheme, theme?.uiTheme].includes('contrast') ||
+        browser.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        browser.matchMedia('(forced-colors: active)').matches) return;
+    // Only the new chart is visible. Its points and labels are always at their actual coordinates.
+    node.animate([{ opacity: 0.88 }, { opacity: 1 }], {
+      duration: 175, easing: 'cubic-bezier(0.2, 0.72, 0.25, 1)',
+    });
+  }
+  function feedback({ prompt, onReadout, onMarkChange } = {}) {
+    const hint = prompt || '移到数据点查看数值，点击选中。';
+    const readout = element('p', { class: 'cs-mark-readout', 'data-chart-readout': '', role: 'status' }, hint);
+    let selected, hovered, focused, active;
+    const update = (target) => {
+      const item = target || hovered || focused || selected;
+      const label = item && (item === selected ? '已选中 · ' + item.message : item.message + ' · ' + item.action);
+      if (readout.textContent !== (label || hint)) readout.textContent = label || hint;
+      if (item) onReadout?.(item.message);
+      if (active !== item) {
+        active = item;
+        onMarkChange?.(item?.node);
+      }
+    };
+    function bind(node, message, activate, { expanded = false } = {}) {
+      const item = { node, message, expanded, action: activate ? '点击查看明细' : '点击选中' };
+      const nativeButton = node.tagName?.toLowerCase() === 'button';
+      node.setAttribute('data-chart-mark', '');
+      if (!nativeButton) {
+        node.setAttribute('role', 'button');
+        node.setAttribute('tabindex', '0');
+      }
+      if (!node.hasAttribute('aria-label'))
+        node.setAttribute('aria-label', item.message + '，' + item.action);
+      if (!expanded) node.setAttribute('aria-pressed', 'false');
+      function setSelection(record, pressed) {
+        if (pressed) record.node.setAttribute('data-chart-selected', '');
+        else record.node.removeAttribute('data-chart-selected');
+        if (!record.expanded) record.node.setAttribute('aria-pressed', String(pressed));
+      }
+      node.onpointerenter = () => {
+        hovered = item;
+        node.setAttribute('data-chart-hovered', '');
+        update();
+      };
+      node.onpointerleave = node.onpointercancel = () => {
+        node.removeAttribute('data-chart-hovered');
+        if (hovered === item) hovered = undefined;
+        update();
+      };
+      node.onfocus = () => {
+        focused = item;
+        update(item);
+      };
+      node.onblur = () => {
+        if (focused === item) focused = undefined;
+        update();
+      };
+      const select = (open = true) => {
+        if (selected && selected !== item) setSelection(selected, false);
+        selected = item;
+        setSelection(item, true);
+        update(item);
+        if (open) return activate?.();
+      };
+      node.onclick = () => select();
+      if (!nativeButton) node.onkeydown = (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          select();
+        }
+      };
+      return () => select(false);
+    }
+    return { readout, bind };
+  }
+  function inspect(scroll, chart, metricLabel, pointAction) {
+    const marks = scroll.querySelectorAll('[data-chart-index]');
+    if (!marks.length) return;
+    const hints = feedback({ prompt: pointAction
+      ? '移到图形查看数值，点击有记录的图形查看明细。'
+      : '移到图形查看数值，点击保持高亮。' });
+    scroll.before(hints.readout);
+    const percent = chart.metric === 'rate';
+    for (const mark of marks) {
+      const index = Number(mark.getAttribute('data-chart-index'));
+      const point = chart.data[index];
+      hints.bind(mark, point.label + '，' + metricLabel + ' ' + format(point.value, percent), pointAction?.(index));
+    }
+  }
+  function valueLabelPositions(values, x, y, height, percent) {
+    const points = values.flatMap((value, index) => finite(value) ? [{ index, x: x(index), y: y(value) }] : []);
+    const occupied = [];
+    const placements = new Map();
+    for (const point of points) {
+      const halfWidth = format(values[point.index], percent).length * 4 + 4;
+      for (const baseline of [point.y - 13, point.y + 22]) {
+        if (baseline < 15 || baseline > height - 49) continue;
+        const box = {
+          left: point.x - halfWidth, right: point.x + halfWidth,
+          top: baseline - 13, bottom: baseline + 3,
+        };
+        if (occupied.some((other) => box.left < other.right && box.right > other.left &&
+          box.top < other.bottom && box.bottom > other.top)) continue;
+        if (points.some((other) => other.index !== point.index &&
+          other.x > box.left - 5 && other.x < box.right + 5 &&
+          other.y > box.top - 5 && other.y < box.bottom + 5)) continue;
+        placements.set(point.index, baseline);
+        occupied.push(box);
+        break;
+      }
+    }
+    return placements;
+  }
+  function activeGuide(graphic, labels, values, height, percent) {
+    const guide = svg('g', { class: 'cs-active-guide', 'aria-hidden': 'true', display: 'none' });
+    const line = svg('line', { class: 'cs-active-stem' });
+    const ring = svg('circle', { r: 9, class: 'cs-active-ring' });
+    const value = svg('text', { 'text-anchor': 'middle', class: 'cs-active-value' });
+    const date = svg('text', { 'text-anchor': 'middle', class: 'cs-active-date' });
+    guide.append(line, ring, value, date);
+    graphic.append(guide);
+    const annotations = [...graphic.querySelectorAll('[data-chart-annotation]')];
+    let suppressed = [];
+    return (point) => {
+      for (const annotation of suppressed) annotation.removeAttribute('visibility');
+      suppressed = [];
+      if (!point) {
+        guide.setAttribute('display', 'none');
+        graphic.removeAttribute('data-active-period');
+        return;
+      }
+      const index = Number(point.getAttribute('data-period'));
+      const x = point.getAttribute('cx'), y = Number(point.getAttribute('cy'));
+      const valueY = y - 16;
+      const number = format(values[index], percent);
+      suppressed = annotations.filter((annotation) => {
+        const annotationIndex = Number(annotation.getAttribute('data-period'));
+        if (index === annotationIndex) return true;
+        const dx = Math.abs(Number(annotation.getAttribute('x')) - Number(x));
+        if (annotation.getAttribute('data-chart-annotation') === 'date')
+          return dx < (labels[index].length + annotation.textContent.length) * 4 + 4;
+        return dx < (number.length + annotation.textContent.length) * 4 + 5 &&
+          Math.abs(Number(annotation.getAttribute('y')) - valueY) < 17;
+      });
+      for (const annotation of suppressed) annotation.setAttribute('visibility', 'hidden');
+      graphic.setAttribute('data-active-period', String(index));
+      guide.removeAttribute('display');
+      for (const [node, attrs] of [
+        [line, { x1: x, x2: x, y1: y, y2: height - 30 }],
+        [ring, { cx: x, cy: y }],
+        [value, { x, y: valueY }],
+        [date, { x, y: height - 18 }],
+      ]) for (const [name, attr] of Object.entries(attrs)) node.setAttribute(name, String(attr));
+      value.textContent = number;
+      date.textContent = labels[index];
+    };
+  }
+  function plot(labels, lines, options, geometry, hints, seriesOffset = 0) {
     const { domain, width, left, right, top, bottom, height, gap } = geometry;
     const plotHeight = height - top - bottom;
     const x = (i) =>
@@ -95,38 +261,64 @@
         ? (left + width - right) / 2
         : left + gap / 2 + (i * (width - left - right - gap)) / (labels.length - 1);
     const y = (value) => top + ((domain.max - value) / (domain.max - domain.min)) * plotHeight;
+    const fitted = options.fitted;
+    const placements = fitted && valueLabelPositions(lines[0].values, x, y, height, options.percent);
     const graphic = svg('svg', {
       width,
       height,
       viewBox: `0 0 ${width} ${height}`,
       class: 'chart-surface-svg',
       role: 'group',
-      'aria-label': options.title + '；单位：' + options.unit + '；每个数据点均标数',
+      'aria-label': options.title + '，单位' + options.unit,
     });
     for (const value of domain.ticks) {
       graphic.append(
         svg('line', { x1: left, x2: width - right, y1: y(value), y2: y(value), class: 'cs-grid' }),
       );
     }
-    labels.forEach((label, i) =>
+    labels.forEach((label, i) => {
+      if (options.showLabel && !options.showLabel(i)) return;
       graphic.append(
         svg(
           'text',
-          { x: x(i), y: height - 18, 'text-anchor': 'middle', class: 'cs-axis', 'data-period': i },
+          {
+            x: x(i), y: height - 18, 'text-anchor': 'middle', class: 'cs-axis', 'data-period': i,
+            ...(fitted ? { 'data-chart-annotation': 'date' } : {}),
+          },
           label,
         ),
-      ),
-    );
+      );
+    });
+    if (fitted) {
+      const values = lines[0].values;
+      const halfStep = labels.length > 1 ? (x(1) - x(0)) / 2 : gap / 2;
+      for (let first = 0; first < values.length; first++) {
+        if (finite(values[first])) continue;
+        let last = first;
+        while (last + 1 < values.length && !finite(values[last + 1])) last++;
+        graphic.append(svg('line', {
+          x1: Math.max(left, x(first) - halfStep + 2),
+          x2: Math.min(width - right, x(last) + halfStep - 2),
+          y1: height - 34, y2: height - 34, class: 'cs-gap-run',
+          'data-start': first, 'data-end': last,
+        }));
+        first = last;
+      }
+    }
     lines.forEach((line, index) => {
-      let d = '',
-        active = false;
+      let d = '', previous = -1;
       line.values.forEach((value, i) => {
-        if (!finite(value)) {
-          active = false;
-          return;
+        if (!finite(value)) return;
+        const adjacent = previous >= 0 && previous === i - 1;
+        const periodBreak = previous < line.breakBefore && line.breakBefore <= i;
+        d += (adjacent && !periodBreak ? ' L' : ' M') + x(i) + ',' + y(value);
+        if (options.bridgeMissing && previous >= 0 && !adjacent && !periodBreak) {
+          graphic.append(svg('line', {
+            x1: x(previous), y1: y(line.values[previous]), x2: x(i), y2: y(value),
+            class: 'cs-gap-bridge', 'aria-hidden': 'true',
+          }));
         }
-        d += (active ? ' L' : ' M') + x(i) + ',' + y(value);
-        active = true;
+        previous = i;
       });
       const path = svg('path', { d, class: 'cs-line', 'data-series': (seriesOffset + index) % 4 });
       graphic.append(path);
@@ -154,43 +346,41 @@
         }))
           point.setAttribute(key, String(value));
         point.classList.add('cs-point');
+        if (options.isPeak?.(i)) point.setAttribute('data-chart-peak', '');
         const message =
           (options.fullLabels?.[i] || labels[i]) +
           '，' +
           line.name +
           '：' +
           format(value, options.percent) +
-          (options.percent ? '' : ' ' + options.unit);
-        if (!point.hasAttribute('aria-label')) point.setAttribute('aria-label', message);
-        point.setAttribute('tabindex', '0');
-        if (!point.hasAttribute('role'))
-          point.setAttribute('role', options.onPoint ? 'button' : 'img');
-        const report = () => options.onReadout?.(message);
-        point.addEventListener('focus', report);
-        point.addEventListener('pointerenter', report);
-        if (options.onPoint) {
-          point.addEventListener('click', () => options.onPoint(seriesIndex, i));
-          point.addEventListener('keydown', (event) => {
-            if (['Enter', ' '].includes(event.key)) {
-              event.preventDefault();
-              options.onPoint(seriesIndex, i);
-            }
-          });
-        }
+          (options.percent || options.unit === line.name ? '' : ' ' + options.unit);
+        const activate = options.pointAction?.(i) || (options.onPoint && (() => options.onPoint(seriesIndex, i)));
+        const restoreSelection = hints.bind(point, message, activate);
         point.append(svg('title', {}, message));
-        if (Math.abs(labelY - (yy - 12)) > 2)
-          graphic.append(
+        if (fitted) {
+          fitted.marks.set(i, { point, restoreSelection });
+          labelY = placements.get(i);
+        }
+        if (labelY === undefined) {
+          graphic.append(point);
+          continue;
+        }
+        const label = fitted ? svg('g', {
+          'data-period': i, 'data-chart-annotation': 'value', x: xx, y: labelY,
+        }) : graphic;
+        if (fitted || Math.abs(labelY - (yy - 12)) > 2)
+          label.append(
             svg('line', {
               x1: xx,
               x2: xx,
-              y1: yy + 5,
-              y2: labelY - 10,
+              y1: fitted && labelY < yy ? yy - 6 : yy + 6,
+              y2: fitted && labelY < yy ? labelY + 2 : labelY - 11,
               class: 'cs-leader',
               'data-series': seriesIndex % 4,
             }),
           );
-        graphic.append(
-          point,
+        graphic.append(point);
+        label.append(
           svg(
             'text',
             {
@@ -205,9 +395,10 @@
             format(value, options.percent),
           ),
         );
+        if (fitted) graphic.append(label);
       }
       lines.forEach((line, index) => {
-        if (!finite(line.values[i]))
+        if (!fitted && !finite(line.values[i]))
           graphic.append(
             svg(
               'text',
@@ -223,6 +414,7 @@
           );
       });
     });
+    if (fitted) fitted.showGuide = activeGuide(graphic, labels, lines[0].values, height, options.percent);
     const axis = svg('svg', {
       width: left,
       height,
@@ -250,6 +442,68 @@
     row.append(axis, graphic);
     return row;
   }
+  function createFitted({ labels, fullLabels, values, title, metricLabel, percent, pointAction, isPeak, bridgeMissing, motionKey }) {
+    const series = [{ name: metricLabel, values }];
+    const base = layout(labels, series, { percent, compact: true });
+    const figure = element('figure', { class: 'chart-surface cs-fitted' });
+    const scroll = element('div', {
+      class: 'cs-scroll cs-fitted-plot',
+      role: 'region',
+      'aria-label': title,
+    });
+    let hints, fitted;
+    const missing = values.filter((value) => !finite(value)).length;
+    const gapNote = missing ? element('p', { class: 'cs-gap-note' }, '灰色虚线表示该时段缺少数据。') : null;
+    figure.append(scroll, ...(gapNote ? [gapNote] : []));
+    let lastWidth, lastHeight;
+    function paint() {
+      const bounds = scroll.getBoundingClientRect?.();
+      const available = scroll.clientWidth ? Math.min(scroll.clientWidth, Math.floor(bounds.width)) : 480;
+      const height = scroll.clientHeight ? Math.min(scroll.clientHeight, Math.floor(bounds.height) - 1) : 240;
+      if (lastWidth === available && lastHeight === height) return;
+      lastWidth = available;
+      lastHeight = height;
+      const left = Math.max(base.left, ...base.domain.ticks.map((tick) => format(tick, percent).length * 7 + 16));
+      const right = Math.max(29, Math.ceil(Math.min(base.gap, 96) / 2));
+      const gap = Math.max(24, right * 2 - 24);
+      const width = Math.max(available, left + right + gap + Math.max(0, labels.length - 1) * 12);
+      const pitch = (width - left - right - gap) / Math.max(1, labels.length - 1);
+      const stride = Math.max(1, Math.ceil(base.gap / pitch));
+      const last = labels.length - 1;
+      const showTick = (i) => last < 2 || i === last || (i % stride === 0 && last - i >= stride);
+      const selected = fitted && [...fitted.marks].find(([, mark]) => mark.point.hasAttribute('data-chart-selected'))?.[0];
+      const focused = fitted && [...fitted.marks].find(([, mark]) => mark.point === document.activeElement)?.[0];
+      const state = { marks: new Map() };
+      fitted = state;
+      const settings = {
+        title, unit: metricLabel, percent, fullLabels, pointAction, isPeak, bridgeMissing,
+        showLabel: showTick, fitted: state,
+      };
+      const oldReadout = hints?.readout;
+      hints = feedback({
+        prompt: pointAction ? '移到节点看日期和数值，点击查看有记录的明细。' : undefined,
+        onMarkChange: (point) => state.showGuide?.(point),
+      });
+      if (oldReadout) oldReadout.remove();
+      scroll.before(hints.readout);
+      figure.style.setProperty('--cs-height', height + 'px');
+      scroll.tabIndex = width > available ? 0 : -1;
+      scroll.replaceChildren(plot(labels, series, settings, {
+        ...base, left, right, width, height, gap, top: 38, bottom: 43,
+      }, hints));
+      if (!oldReadout) animateUpdate(scroll, motionKey, [title, metricLabel, fullLabels || labels, values]);
+      fitted.marks.get(selected)?.restoreSelection();
+      fitted.marks.get(focused)?.point.focus({ preventScroll: true });
+    }
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(() => {
+        if (scroll.isConnected) paint();
+        else observer.disconnect();
+      });
+      observer.observe(scroll);
+    } else paint();
+    return figure;
+  }
   function create({
     labels,
     series,
@@ -257,6 +511,7 @@
     unit = '条记录',
     percent = false,
     dataTable = true,
+    motionKey,
     ...options
   }) {
     const geometry = layout(labels, series, {
@@ -281,24 +536,30 @@
       'aria-label': title + '，可横向滚动查看全部' + labels.length + '个周期',
     });
     const settings = { ...options, title, unit, percent };
+    const hints = feedback({
+      prompt: options.onPoint ? '移到节点查看数值，点击查看对应明细。' : '移到节点查看数值，点击保持高亮。',
+      onReadout: options.onReadout,
+    });
     if (series.length > 2) {
       series.forEach((line, index) => {
         const pane = element('section', { class: 'cs-series-pane' });
         pane.append(
           element('strong', {}, line.name),
-          plot(labels, [line], settings, geometry, index),
+          plot(labels, [line], settings, geometry, hints, index),
         );
         scroll.append(pane);
       });
-    } else scroll.append(plot(labels, series, settings, geometry));
+    } else scroll.append(plot(labels, series, settings, geometry, hints));
     wrapper.append(
       legend,
+      ...(!options.onReadout ? [hints.readout] : []),
       scroll,
       element(
         'p',
         { class: 'cs-caption' },
-        labels.length +
-          '个周期；每个点直接标数，横线对应左侧刻度。缺少数据处断线；可横向滚动查看全部。',
+        labels.length + '个周期。每个点直接标数，横线对应左侧刻度。' +
+          (options.bridgeMissing ? '灰色虚线跨过缺数时段。' : '缺少数据处断线。') +
+          '可横向滚动查看全部。',
       ),
     );
     if (dataTable) {
@@ -321,7 +582,8 @@
       detail.append(element('summary', {}, '查看完整图表数据'), table);
       wrapper.append(detail);
     }
+    animateUpdate(scroll, motionKey, [title, unit, percent, options.fullLabels || labels, series]);
     return wrapper;
   }
-  return Object.freeze({ scale, format, layout, create });
+  return Object.freeze({ scale, format, layout, create, createFitted, feedback, inspect, animateUpdate });
 });

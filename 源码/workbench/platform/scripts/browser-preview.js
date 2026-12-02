@@ -223,9 +223,10 @@ function rewriteHTML(html, kind) {
   );
   if (kind === 'legacy')
     html = html
+      .replace('<html', '<html data-theme-surface="legacy"')
       .replace(
         '</head>',
-        '<link rel="stylesheet" href="../desktop/legacy-surface.css"><link rel="stylesheet" href="../desktop/shared-controls.css"><link rel="stylesheet" href="../desktop/field-controls.css"><link rel="stylesheet" href="../desktop/chart-surface.css"><link rel="stylesheet" href="../desktop/insight-summary.css"></head>',
+        '<link rel="stylesheet" href="../desktop/legacy-surface.css"><link rel="stylesheet" href="../desktop/shared-controls.css"><link rel="stylesheet" href="../desktop/field-controls.css"><link rel="stylesheet" href="../desktop/chart-surface.css"><link rel="stylesheet" href="../desktop/insight-summary.css"><link rel="stylesheet" href="../desktop/theme-surfaces.css"><script src="../desktop/theme-contract.js" defer></script><script src="../desktop/theme-runtime.js" defer></script></head>',
       )
       .replace(
         '</body>',

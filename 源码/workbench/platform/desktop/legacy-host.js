@@ -36,7 +36,7 @@ const REGISTERED_CHANNELS = Object.freeze([
   'legacy:appearance',
 ]);
 
-function createLegacyHost({ window, controller, onLock, onAppearance = () => {}, qa = false }) {
+function createLegacyHost({ window, controller, onLock, onAppearance = () => {}, backgroundParked = () => false, qa = false }) {
   const { WebContentsView, ipcMain } = require('electron');
   const root = legacyRoot(),
     url = pathToFileURL(path.join(root, 'index.html')).href;
@@ -173,6 +173,7 @@ function createLegacyHost({ window, controller, onLock, onAppearance = () => {},
   const idle = setInterval(() => {
     if (
       controller.status().unlocked &&
+      !backgroundParked() &&
       idleMinutes &&
       !idlePending &&
       Date.now() - lastActivity > idleMinutes * 60000

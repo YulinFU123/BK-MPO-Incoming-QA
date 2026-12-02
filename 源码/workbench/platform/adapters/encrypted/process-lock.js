@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const { DatabaseSync } = require('node:sqlite');
 const { PlatformError } = require('../../domain/errors');
 
@@ -17,7 +18,7 @@ const busy = (uncertain = false) =>
 
 function regular(file) {
   try {
-    const stat = fs.lstatSync(file);
+    const stat = fs.lstatSync(file, { bigint: true });
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Not a regular file');
     return stat;
   } catch (e) {
@@ -31,9 +32,17 @@ function dead(pid) {
     process.kill(pid, 0);
     return false;
   } catch (e) {
-    // Permission errors and reused/live PIDs must never authorize takeover.
+    // A failed permission check does not establish that the owner exited.
     return e.code === 'ESRCH';
   }
+}
+
+function coordinationIdentity(stat) {
+  if (!stat || stat.dev <= 0n || stat.ino <= 0n || stat.birthtimeNs <= 0n) return null;
+  return crypto
+    .createHash('sha256')
+    .update([os.hostname(), stat.dev, stat.ino, stat.birthtimeNs].join('\0'))
+    .digest('hex');
 }
 
 /** OS-owned SQLite lock serializes recovery and releases automatically on crash.
@@ -54,15 +63,21 @@ function acquireProcessLock(file) {
     lease = null;
   }
   try {
-    regular(leaseFile);
+    const priorLease = regular(leaseFile);
+    const priorIdentity = coordinationIdentity(priorLease);
     lease = new DatabaseSync(leaseFile, { allowExtension: false });
-    lease.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');
+    // Simultaneous recovery attempts can briefly block one another while SQLite
+    // upgrades its file locks. Keep the exclusive lease, with a bounded wait.
+    lease.exec('PRAGMA busy_timeout=150; BEGIN EXCLUSIVE');
+    const openedIdentity = coordinationIdentity(regular(leaseFile));
+    const leaseIdentity = !priorLease || priorIdentity === openedIdentity ? openedIdentity : null;
     const stat = regular(lockFile);
     if (stat) {
-      let owner;
+      let owner, contents;
       try {
-        if (stat.size > 2048) throw new Error('Oversized lock');
-        owner = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+        if (stat.size > 2048n) throw new Error('Oversized lock');
+        contents = fs.readFileSync(lockFile, 'utf8');
+        owner = JSON.parse(contents);
       } catch {
         throw busy(true);
       }
@@ -75,13 +90,21 @@ function acquireProcessLock(file) {
         !UUID.test(owner.token || '')
       )
         throw busy(true);
-      if (!dead(owner.pid)) throw busy();
-      // Every new opener holds the OS lease. Earlier versions cannot recover
-      // stale locks; if one wins the following wx race we leave its lock alone.
+      // A matching marker proves that its writer used this physical SQLite
+      // file. Our exclusive transaction proves that writer is no longer
+      // holding it, even when Windows has since recycled the PID.
+      const sameLease = priorIdentity && leaseIdentity === priorIdentity && owner.leaseIdentity === leaseIdentity;
+      if (!sameLease && !dead(owner.pid)) throw busy();
+      if (sameLease && coordinationIdentity(regular(leaseFile)) !== leaseIdentity) throw busy(true);
+      if (!regular(lockFile) || fs.readFileSync(lockFile, 'utf8') !== contents) throw busy(true);
+      // Earlier versions cannot recover stale locks. If one wins the
+      // following wx race, keep its new lock.
       fs.unlinkSync(lockFile);
     }
     fd = fs.openSync(lockFile, 'wx', 0o600);
-    fs.writeFileSync(fd, JSON.stringify({ format: FORMAT, pid: process.pid, token }), 'utf8');
+    const marker = { format: FORMAT, pid: process.pid, token };
+    if (leaseIdentity) marker.leaseIdentity = leaseIdentity;
+    fs.writeFileSync(fd, JSON.stringify(marker), 'utf8');
     fs.fsyncSync(fd);
   } catch (e) {
     if (fd !== undefined) {

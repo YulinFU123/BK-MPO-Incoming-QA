@@ -2,6 +2,11 @@
 /* ============ 基础工具 ============ */
 const $ = (s, el = document) => el.querySelector(s);
 function h(tag, attrs, ...kids) {
+  // Some older pages compose one-shot actions directly inside a chip list.
+  if (tag === 'span' && attrs?.onclick && String(attrs.class || '').split(/\s+/).includes('chip')) {
+    tag = 'button';
+    attrs = { type: 'button', ...attrs };
+  }
   const el = document.createElement(tag);
   for (const k in (attrs || {})) {
     const v = attrs[k];
@@ -46,45 +51,105 @@ const IC = {
 const icon = (n, s = 18) => h('span', { html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${IC[n]}"/></svg>`, style: { display: 'inline-flex' } });
 
 /* ============ 组件 ============ */
-function toggle(on, cb, sm) {
-  const el = h('span', { class: 'sw' + (on ? ' on' : '') + (sm ? ' sm' : ''), role: 'switch' });
-  el.onclick = e => { e.stopPropagation(); on = !on; el.classList.toggle('on', on); cb(on); };
+function toggle(on, cb, sm, label) {
+  const el = h('button', { type: 'button', class: 'sw' + (on ? ' on' : '') + (sm ? ' sm' : ''),
+    role: 'switch', 'aria-checked': String(!!on), 'aria-label': label });
+  el.onclick = e => {
+    e.stopPropagation();
+    on = !on;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-checked', String(on));
+    cb(on);
+  };
   return el;
 }
 function chips(opts, sel, cb, o = {}) {
   const box = h('div', { class: 'chips' });
   const norm = opts.map(x => typeof x === 'string' ? { v: x } : x);
-  const draw = () => {
-    box.innerHTML = '';
-    norm.forEach(x => {
+  const buttons = norm.map(x => h('button', { type: 'button', class: 'chip', title: x.t || '',
+    onclick: () => {
       const on = sel.includes(x.v);
-      box.append(h('span', { class: 'chip' + (on ? ' on' : ''), title: x.t || '', onclick: () => {
-        if (o.single) { sel.length = 0; if (!on) sel.push(x.v); } else if (on) sel.splice(sel.indexOf(x.v), 1); else sel.push(x.v);
-        draw(); cb && cb(sel);
-      } }, x.v, x.n != null ? h('small', {}, fmt(x.n)) : null));
-    });
-    if (!norm.length) box.append(h('span', { class: 'hint' }, o.empty || '（暂无可选项：先在【开始】页扫描数据）'));
-  };
-  draw(); box.redraw = draw; return box;
+      if (o.single) { sel.length = 0; if (!on) sel.push(x.v); }
+      else if (on) sel.splice(sel.indexOf(x.v), 1);
+      else sel.push(x.v);
+      box.redraw();
+      cb?.(sel);
+    } }, x.v, x.n != null ? h('small', {}, fmt(x.n)) : null));
+  box.append(...buttons);
+  if (!norm.length) box.append(h('span', { class: 'hint' }, o.empty || '（暂无可选项：先在【开始】页扫描数据）'));
+  box.redraw = () => buttons.forEach((button, i) => {
+    const on = sel.includes(norm[i].v);
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', String(on));
+  });
+  box.redraw();
+  return box;
 }
 function tags(vals, cb, ph, opts) {
   const box = h('div', { class: 'tagbox' });
   const inp = h('input', { type: 'text', placeholder: ph || '输入后回车', list: opts ? 'dl_' + opts.id : null });
-  const draw = () => {
-    box.querySelectorAll('.tag').forEach(t => t.remove());
-    vals.forEach((v, i) => box.insertBefore(h('span', { class: 'tag' }, v, h('b', { onclick: () => { vals.splice(i, 1); draw(); cb(vals); } }, '×')), inp));
+  function appendTag(value) {
+    const remove = h('button', { type: 'button', class: 'tag-remove', 'aria-label': '移除关键词：' + value }, '×');
+    const tag = h('span', { class: 'tag' }, value, remove);
+    remove.onclick = () => {
+      const index = [...box.querySelectorAll('.tag')].indexOf(tag);
+      if (index < 0) return;
+      const next = tag.nextElementSibling?.querySelector('.tag-remove') || inp;
+      vals.splice(index, 1);
+      tag.remove();
+      next.focus();
+      cb(vals);
+    };
+    box.insertBefore(tag, inp);
+  }
+  function add() {
+    for (const value of splitv(inp.value)) {
+      if (vals.includes(value)) continue;
+      vals.push(value);
+      appendTag(value);
+    }
+    inp.value = '';
+    cb(vals);
+  }
+  let composing = false;
+  inp.oncompositionstart = () => { composing = true; };
+  inp.oncompositionend = () => { composing = false; };
+  inp.onkeydown = e => {
+    if (composing || e.isComposing || e.keyCode === 229) return;
+    if (['Enter', ',', '，'].includes(e.key)) { e.preventDefault(); add(); }
+    else if (e.key === 'Backspace' && !inp.value && vals.length) {
+      e.preventDefault();
+      vals.pop();
+      inp.previousElementSibling?.remove();
+      cb(vals);
+    }
   };
-  const add = () => { splitv(inp.value).forEach(x => { if (!vals.includes(x)) vals.push(x); }); inp.value = ''; draw(); cb(vals); };
-  inp.onkeydown = e => { if (e.key === 'Enter' || e.key === ',' || e.key === '，') { e.preventDefault(); add(); } else if (e.key === 'Backspace' && !inp.value && vals.length) { vals.pop(); draw(); cb(vals); } };
-  inp.onblur = () => { if (inp.value.trim()) add(); };
-  box.append(inp); draw();
+  inp.onblur = () => { if (!composing && inp.value.trim()) add(); };
+  box.append(inp);
+  vals.forEach(appendTag);
   if (opts) { const dl = h('datalist', { id: 'dl_' + opts.id }, opts.list.map(v => h('option', { value: v }))); box.append(dl); }
   return box;
 }
 function seg(opts, val, cb) {
-  const el = h('div', { class: 'seg' });
-  const draw = () => { el.innerHTML = ''; opts.forEach(o => { const v = typeof o === 'string' ? o : o.v; el.append(h('span', { class: v === val ? 'on' : '', onclick: () => { val = v; draw(); cb(v); } }, typeof o === 'string' ? o : o.t)); }); };
-  draw(); return el;
+  const el = h('div', { class: 'seg', role: 'group' });
+  const choices = opts.map(o => typeof o === 'string' ? { v:o, t:o } : o);
+  function mark() {
+    choices.forEach(({v}, i) => {
+      el.children[i].classList.toggle('on', v === val);
+      el.children[i].setAttribute('aria-pressed', String(v === val));
+    });
+  }
+  choices.forEach(({v,t}) => {
+    const button = h('button', { type:'button' }, t);
+    button.onclick = () => {
+      val = v;
+      mark();
+      cb(v);
+    };
+    el.append(button);
+  });
+  mark();
+  return el;
 }
 function sel(opts, val, cb, o = {}) {
   const s = h('select', { onchange: e => cb(e.target.value) });
@@ -183,7 +248,46 @@ function drawTop() {
     ...(S.page !== 'home' ? [h('button', { class: 'btn pri', onclick: () => { go('home'); startRun(); } }, '▶ 生成报表')] : []));
 }
 function go(p) { S.page = p; render(); $('#content').scrollTop = 0; }
-function render() { drawNav(); drawTop(); const el = $('#page'); el.innerHTML = ''; try { PAGES[S.page](el); } catch (e) { console.error(e); el.append(banner('bad', '页面出错：' + e.message)); } }
+function pageFocusAfterRedraw(page) {
+  const active = document.activeElement;
+  if (page.dataset.renderedPage !== S.page || !page.contains(active) || active === page) return null;
+  const path = [];
+  for (let node = active; node !== page; node = node.parentElement) {
+    path.unshift(Array.prototype.indexOf.call(node.parentElement.children, node));
+  }
+  function identity(node) {
+    return JSON.stringify([node.tagName, node.type, node.id, node.getAttribute('role'),
+      node.getAttribute('name'), node.getAttribute('aria-label'), node.getAttribute('placeholder'),
+      node.tagName === 'BUTTON' ? node.textContent.trim() : '']);
+  }
+  const key = identity(active);
+  const selection = typeof active.selectionStart === 'number'
+    ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+  return () => {
+    if (document.activeElement !== document.body) return;
+    let node = path.reduce((parent, index) => parent?.children[index], page);
+    if (!node || identity(node) !== key) {
+      // Only a distinctly named control can be found again after changing rows.
+      if (!active.id && !active.getAttribute('aria-label') && active.tagName !== 'BUTTON') return;
+      const matching = [...page.getElementsByTagName(active.tagName)].filter(item => identity(item) === key);
+      if (matching.length !== 1) return;
+      node = matching[0];
+    }
+    if (node.matches(':disabled') || node.closest('[hidden], [inert]')) return;
+    node.focus({ preventScroll:true });
+    if (selection && typeof node.selectionStart === 'number') node.setSelectionRange(...selection);
+  };
+}
+function render() {
+  const el = $('#page');
+  // Capture the current focus at each paint, including the paint after an async response.
+  const restoreFocus = pageFocusAfterRedraw(el);
+  drawNav(); drawTop();
+  el.replaceChildren();
+  el.dataset.renderedPage = S.page;
+  try { PAGES[S.page](el); restoreFocus?.(); }
+  catch (e) { console.error(e); el.append(banner('bad', '页面出错：' + e.message)); }
+}
 
 /* ============ 扫描 / 生成 ============ */
 async function scan(force, silent) {

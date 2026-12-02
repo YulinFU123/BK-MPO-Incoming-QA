@@ -32,13 +32,18 @@
     silver,
     glass: {
       ...silver,
-      canvas: '#e7eff8',
-      nav: '#dce7f3',
-      surface: '#f9fbfe',
-      subtle: '#e9f1fa',
-      line: '#b5c9df',
-      accent: '#0864b8',
-      hover: '#064f95',
+      canvas: '#e7f0f3',
+      nav: '#d7e6eb',
+      surface: '#f8fcfc',
+      subtle: '#edf5f6',
+      text: '#102d3b',
+      muted: '#445e6d',
+      line: '#b8cfd6',
+      input: '#6d8793',
+      accent: '#00666d',
+      hover: '#004f56',
+      selected: '#d3ebeb',
+      chartAlt: '#995019',
     },
     graphite: {
       canvas: '#171e27',
@@ -165,6 +170,12 @@
     put('cs-grid', p.input);
     put('metric-bg', p.subtle);
     put('shadow choice-shadow frame-shadow', p.shadow);
+    const glass = normalize(theme) === 'glass' && !forcedColors;
+    put('material-fill', glass ? '#f0fafcba' : p.surface);
+    put('material-menu', glass ? '#f8fcfcf0' : p.surface);
+    put('material-edge', glass ? '#7498aaba' : p.line);
+    put('material-shine', glass ? '#fffffff2' : 'transparent');
+    put('material-shadow', glass ? '0 8px 24px #1d475626, 0 1px 3px #1d47561c' : p.shadow);
     return Object.freeze({ ...out, 'color-scheme': p.scheme });
   }
   function applyDocument(root, value, surface = 'shell', options = {}) {

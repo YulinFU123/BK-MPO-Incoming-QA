@@ -2,8 +2,12 @@
 from pathlib import Path
 from datetime import date, datetime, timedelta
 from collections import Counter
+from contextlib import contextmanager
 import csv, hashlib, io, json, math, re
+from zipfile import ZipFile
 import openpyxl
+from openpyxl.reader.excel import ExcelReader, apply_stylesheet
+from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
 ALIASES = {
     'date': ['业务日期','生产日期','发生日期','发现日期','check date','work date','business date','production date','日期','date','created on','nc creation date','报告时间'],
@@ -15,8 +19,13 @@ ALIASES = {
     'shift': ['班次','班别','shift'], 'floor': ['楼层','区域','floor','area'],
     'product': ['产品','产品型号','product','part number','model','型号'], 'serial': ['sn','序列号','serial number'],
 }
-PRODUCTION = ['产量','生产数量','生产件数','当日产能（有公式）','当日产能','检验数量','production qty','output','inspected quantity','total qty','quantity','qty','数量']
+PRODUCTION = ['实际产量','产量','生产数量','生产件数','当日产能（有公式）','当日产能','检验数量','production qty','output','inspected quantity','total qty','quantity','qty','数量']
 def norm(value): return re.sub(r'[\s_：:()（）\-]+', '', str(value or '').strip().casefold())
+
+def column_id(label, occurrence):
+    identity = f'{norm(label)}#{occurrence}'
+    return 'h_' + hashlib.sha256(identity.encode()).hexdigest()[:16]
+
 
 def schema_for(columns):
     fields = sorted((column['id'], norm(column['label'])) for column in columns)
@@ -36,6 +45,69 @@ def primitive(cell):
     if isinstance(value,(int,float)) and re.fullmatch(r'0{1,64}',cell.number_format or '') and float(value).is_integer():
         return str(int(value)).zfill(len(cell.number_format))
     return value if isinstance(value,(str,int,float,bool)) or value is None else str(value)
+def check_workbook_archive(archive):
+    if any('vbaProject' in name or 'externalLinks/' in name for name in archive.namelist()):
+        raise ValueError('不导入宏或外部链接工作簿，请另存普通XLSX。')
+    if sum(item.file_size for item in archive.infolist()) > 300 * 1024 * 1024:
+        raise ValueError('工作簿解压后过大。')
+
+
+def check_workbook_creator(book):
+    if book.properties.creator == 'BK_MPO_ANALYSIS_REPORT':
+        raise ValueError('这是平台导出的报告，请将报告输出目录与BI原始下载目录分开。')
+
+
+@contextmanager
+def workbook_directory(file, *, data_only=True):
+    # The full openpyxl reader opens every worksheet XML to load dimensions.
+    # Shared workbooks only need the package directory before a sheet is chosen.
+    reader = ExcelReader(file, read_only=True, data_only=data_only, keep_links=False)
+    try:
+        check_workbook_archive(reader.archive)
+        reader.read_manifest()
+        reader.read_workbook()
+        reader.read_properties()
+        check_workbook_creator(reader.wb)
+        worksheets = {sheet.name: rel.target for sheet, rel in reader.parser.find_sheets()
+                      if rel.Type.endswith('/worksheet') and rel.target in reader.valid_files}
+        if not worksheets:
+            raise ValueError('工作簿没有可读取的工作表。')
+        yield reader, worksheets
+    finally:
+        reader.archive.close()
+
+
+@contextmanager
+def open_workbook_sheet(file, name, *, data_only=True):
+    with workbook_directory(file, data_only=data_only) as (reader, worksheets):
+        if name not in worksheets:
+            raise ValueError('未找到配置的工作表，请重新选择。')
+        reader.read_strings()
+        apply_stylesheet(reader.archive, reader.wb)
+        sheet = ReadOnlyWorksheet(reader.wb, name, worksheets[name], reader.shared_strings)
+        yield sheet, list(worksheets)
+
+
+def worksheet_rows(sheet):
+    if (sheet.max_column or 0) > 128:
+        raise ValueError('每张表最多128列。')
+    if (sheet.max_row or 0) > 200001:
+        raise ValueError('每张表最多20万行。')
+    if (sheet.max_row or 0) * (sheet.max_column or 0) > 2000000:
+        raise ValueError('工作表超过200万个单元格，请拆分。')
+    rows, width = [], 0
+    for row_index, row in enumerate(sheet.iter_rows(), 1):
+        if len(row) > 128:
+            raise ValueError('每张表最多128列。')
+        if row_index > 200001:
+            raise ValueError('每张表最多20万行。')
+        width = max(width, len(row))
+        if row_index * width > 2000000:
+            raise ValueError('工作表超过200万个单元格，请拆分。')
+        rows.append([primitive(cell) for cell in row])
+    return rows
+
+
 def tables(file):
     file = Path(file)
     if file.suffix.lower()=='.csv':
@@ -48,26 +120,24 @@ def tables(file):
         if len(rows)>200001: raise ValueError('CSV超过20万行，请拆分文件。')
         return [(file.stem,rows)]
     if file.suffix.lower()!='.xlsx': raise ValueError('请使用XLSX或CSV；旧XLS请先另存为XLSX。')
-    from zipfile import ZipFile
     with ZipFile(file) as archive:
-        if any('vbaProject' in n or 'externalLinks/' in n for n in archive.namelist()): raise ValueError('不导入宏或外部链接工作簿，请另存普通XLSX。')
-        if sum(x.file_size for x in archive.infolist())>300*1024*1024: raise ValueError('工作簿解压后过大。')
+        check_workbook_archive(archive)
     book=openpyxl.load_workbook(file,read_only=True,data_only=True,keep_links=False)
-    result=[]
     try:
-        if book.properties.creator=='BK_MPO_ANALYSIS_REPORT': raise ValueError('这是平台导出的报告，请将报告输出目录与BI原始下载目录分开。')
-        for sheet in book.worksheets[:20]:
-            if sheet.max_column and sheet.max_column>128: raise ValueError('每张表最多128列。')
-            if sheet.max_row and sheet.max_row>200001: raise ValueError('每张表最多20万行。')
-            if (sheet.max_row or 0)*(sheet.max_column or 0)>2000000: raise ValueError('工作表超过200万个单元格，请拆分。')
-            rows=[[primitive(c) for c in row] for row in sheet.iter_rows()]
-            result.append((sheet.title,rows))
+        check_workbook_creator(book)
+        return [(sheet.title, worksheet_rows(sheet)) for sheet in book.worksheets[:20]]
     finally: book.close()
-    return result
+
+
 def header_info(rows, kind='defects', header=0):
     aliases={role:[norm(x) for x in (PRODUCTION if role=='quantity' and kind=='production' else names)] for role,names in ALIASES.items()}
     if kind == 'defects':
         aliases['date'].insert(aliases['date'].index(norm('报告时间')), norm('判定时间'))
+        # Preserve the expected meaning of the established generic import fields.
+        names = ['工序', '生产工序', '在制工序', '责任工序', '责任制程', 'Workflow Step in Charge',
+                 'Workflow Category in Charge', 'Process in Charge', 'Process Step in Charge',
+                 'Operation in Charge', 'Responsible Process', 'Process', 'Operation', 'Process Type in Charge']
+        aliases['process'] = [norm(name) for name in names]
     def score(row):
         vals={norm(x) for x in row if x is not None}
         return sum((4 if role in ['date','quantity','defect'] else 2) for role,names in aliases.items() if vals.intersection(names))
@@ -80,7 +150,7 @@ def header_info(rows, kind='defects', header=0):
     for i in range(count):
         title=display(values[i] if i<len(values) else '') or f'未命名列{i+1}'
         key=norm(title); occurrences[key]=occurrences.get(key,0)+1
-        fid='h_'+hashlib.sha256((key+'#'+str(occurrences[key])).encode()).hexdigest()[:16]
+        fid=column_id(title, occurrences[key])
         samples=[r[i] for r in rows[chosen+1:chosen+25] if i<len(r) and r[i] is not None and display(r[i])][:5]
         dtype='number' if samples and all(isinstance(x,(int,float)) and not isinstance(x,bool) for x in samples) else 'text'
         if samples and all(re.match(r'^\d{4}[-/]\d{1,2}[-/]\d{1,2}',display(x)) for x in samples): dtype='date'
@@ -94,18 +164,41 @@ def header_info(rows, kind='defects', header=0):
         if candidates: mapping[role]=candidates[0][1]; confidence[role]='exact' if len(candidates)==1 else 'review'
     schema=schema_for(columns)
     return {'headerRow':chosen+1,'columns':columns,'mapping':mapping,'confidence':confidence,'schema':schema,'score':score(values)}
-def inspect(file, source, *, field_coverage=True):
+def source_table(file, source):
+    name = source.get('sheet')
+    if source['kind'] == 'production' and 'filePath' in source:
+        if not name:
+            raise ValueError('请先选择要读取的产量工作表。')
+        with open_workbook_sheet(file, name) as (sheet, names):
+            return name, worksheet_rows(sheet), names
     sheets=tables(file)
     if not sheets: raise ValueError('工作簿没有可读取的工作表。')
-    selected=next((pair for pair in sheets if pair[0]==source.get('sheet')),None) if source.get('sheet') else max(sheets,key=lambda pair:header_info(pair[1],source['kind'],source.get('headerRow',0))['score'] if pair[1] else -1)
+    if Path(file).suffix.lower() == '.csv':
+        # A CSV contains exactly one table; its filename may change with each business day.
+        title, rows = sheets[0]
+        return title, rows, [title]
+    selected=next((pair for pair in sheets if pair[0]==name),None) if name else max(sheets,key=lambda pair:header_info(pair[1],source['kind'],source.get('headerRow',0))['score'] if pair[1] else -1)
     if selected is None: raise ValueError('未找到配置的工作表，请重新选择。')
-    name,rows=selected
+    name, rows = selected
+    return name, rows, [pair[0] for pair in sheets]
+
+
+def inspect(file, source, *, field_coverage=True):
+    if source['kind'] == 'production' and 'filePath' in source and not source.get('sheet'):
+        with workbook_directory(file) as (_, worksheets):
+            return {'sheets': list(worksheets), 'sheet': '', 'headerRow': 0, 'columns': [],
+                    'mapping': {}, 'schema': '', 'needsWorksheet': True}
+    name, rows, names = source_table(file, source)
+    return table_info(file, source, name, rows, names, field_coverage=field_coverage)
+
+
+def table_info(file, source, name, rows, names, *, field_coverage):
     if not rows: raise ValueError('工作表没有数据或表头。')
     info=header_info(rows,source['kind'],source.get('headerRow',0))
     data_rows=rows[info['headerRow']:]
     if source['kind'] == 'production':
         from .production_binding import add_hints
-        add_hints(info, data_rows)
+        add_hints(info, data_rows, file=file, sheet=name, scan_formulas=field_coverage)
     if source['kind']=='defects':
         suggest_work_date(info, data_rows, source.get('dateFormat','auto'))
         decision_columns = mlight_decision_columns(name, info['columns'])
@@ -131,7 +224,7 @@ def inspect(file, source, *, field_coverage=True):
                     present.update(populated)
             for column in info['columns']:
                 column['blankRows'] = records - present[column['index']]
-    return {**info,'sheet':name,'sheets':[p[0] for p in sheets],'rowCount':max(0,len(rows)-info['headerRow']),
+    return {**info,'sheet':name,'sheets':names,'rowCount':max(0,len(rows)-info['headerRow']),
             'preview':[[display(x) for x in row[:len(info['columns'])]] for row in data_rows[:5]]}
 
 
@@ -223,9 +316,9 @@ def number(value):
     if not math.isfinite(out) or out<0 or out>1e12: raise ValueError('数量必须是0至一万亿之间的有限数字')
     return out
 def read_records(file,source):
-    info=inspect(file,source,field_coverage=False)
+    name, rows, names = source_table(file, source)
+    info = table_info(file, source, name, rows, names, field_coverage=False)
     if source.get('schema') and info['schema']!=source['schema']: raise ValueError('表头结构与已确认映射不一致，请重新识别确认；本文件未导入。')
-    rows=next(rows for name,rows in tables(file) if name==info['sheet'])
     if source['kind'] == 'production':
         from .production_binding import read_records as read_production
         return read_production(file, source, info, rows)

@@ -3,7 +3,7 @@ from collections import defaultdict
 from io import BytesIO
 from pathlib import Path
 
-from . import analysis, store, tabular
+from . import analysis, station, store, tabular
 
 
 ROLE_LABELS = {'date': '业务日期', 'quantity': '不良数量', 'process': '工序',
@@ -15,7 +15,7 @@ OPERATORS = {'in': '属于', 'notIn': '排除', 'equals': '等于', 'notEquals':
              'between': '介于', 'empty': '为空', 'notEmpty': '不为空'}
 
 
-def export(db, source, body):
+def export(db, source, body, *, dataset=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -23,14 +23,14 @@ def export(db, source, body):
     if body['revision'] != store.revision(db):
         raise ValueError('数据已更新，请重新查询后导出。')
     query, layout = body['query'], body['layout']
-    labels = {**ROLE_LABELS, **{col['id']: col['label'] for col in source['columns']}}
+    labels = {**ROLE_LABELS, **station.LABELS, **{col['id']: col['label'] for col in source['columns']}}
     fields = {'date', 'quantity', *(col['id'] for col in source['columns'])}
     columns = layout['columns']
     if (not columns or len(columns) > 256 or layout['groupBy'] not in fields or
             any(c['field'] not in fields or not c['title'].strip() or len(c['title']) > 120 for c in columns) or
             len({c['title'].strip().casefold() for c in columns}) != len(columns)):
         raise ValueError('导出列或汇总字段无效，请重新设置表头。')
-    _, span, base, rows = analysis.core(db, source, query)
+    _, span, base, rows = analysis.core(db, source, query, dataset=dataset)
     if not rows:
         raise ValueError('当前筛选没有命中记录。请重新查询后再导出。')
     if len(rows) > 25000:
@@ -65,6 +65,8 @@ def export(db, source, body):
         ('日期范围内忽略条数', ignored),
     ]:
         notes.append(item)
+    if query.get('useUsualRules'):
+        notes.append(['分析口径', '常用工序日报规则'])
     for rule in query.get('filters', []):
         notes.append([labels.get(rule['field'], rule['field']),
                       OPERATORS.get(rule['op'], rule['op']) + ' ' + '、'.join(v or '（空白）' for v in rule['values'])])

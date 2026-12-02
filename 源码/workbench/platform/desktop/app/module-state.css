@@ -30,10 +30,15 @@
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+.memory-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
 .memory-dialog::backdrop {
   background: rgba(20, 35, 51, 0.3);
 }
 .memory-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -53,6 +58,8 @@
 .memory-body {
   padding: 20px 24px;
   overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
 }
 .memory-body label {
   display: grid;
@@ -117,6 +124,17 @@
   font-size: 12px;
   margin: 5px 0;
   color: var(--muted);
+}
+.memory-body > details.memory-block > .memory-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.memory-body > details.memory-block > .memory-row > .memory-check {
+  grid-column: 1 / -1;
+}
+.memory-body > details.memory-block > .memory-row > .button {
+  min-width: 0;
+  white-space: normal;
 }
 .memory-body input[type='range'] {
   margin: 10px 0;

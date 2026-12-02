@@ -38,6 +38,29 @@
   const text = (x, n = 128) => typeof x === 'string' && x.length <= n && !/[\x00-\x1f]/.test(x);
   const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   const fields = (x, keys) => obj(x) && Object.keys(x).every((k) => keys.includes(k));
+  function chartLayouts(value) {
+    if (!fields(value, ['views']) || !Array.isArray(value.views) || value.views.length > 33 ||
+        new Set(value.views.map((v) => v?.id)).size !== value.views.length ||
+        value.views.some((v) => !fields(v, ['id', 'cards']) || !text(v.id, 64) || !v.id ||
+          !Array.isArray(v.cards) || v.cards.length > panels.length ||
+          new Set(v.cards.map((c) => c?.id)).size !== v.cards.length ||
+          v.cards.some((c) => !fields(c, ['id', 'width', 'height']) || !panels.includes(c.id) ||
+            ![1, 2].includes(c.width) || (c.height !== undefined && c.height !== null &&
+              !(Number.isInteger(c.height) && c.height >= 200 && c.height <= 900))))) {
+      throw Error('首页图表布局无效。');
+    }
+    return { views: value.views.map((view) => ({
+      id: view.id,
+      cards: view.cards.map(({ id, width, height }) => ({ id, width, height: height ?? null })),
+    })) };
+  }
+  function visibleChartCards(enabled, saved) {
+    const defaultIds = [...enabled.filter((key) => ['trend', 'issues'].includes(key)),
+      ...enabled.filter((key) => !['trend', 'issues'].includes(key))];
+    const retained = (saved || []).filter((card) => enabled.includes(card.id));
+    const added = defaultIds.filter((key) => !retained.some((card) => card.id === key));
+    return [...retained, ...added.map((id) => ({ id, width: id === 'records' ? 2 : 1 }))];
+  }
   const date = (x) =>
     x === '' ||
     (typeof x === 'string' &&
@@ -128,5 +151,6 @@
     v.views.forEach((x) => delete x.sort);
     return v;
   };
-  return { panels, filterKeys, base, defaults, validate, inheritWorkspace, legacy, legacyDefaults };
+  return { panels, filterKeys, base, defaults, validate, inheritWorkspace, legacy, legacyDefaults,
+    chartLayouts, visibleChartCards };
 });

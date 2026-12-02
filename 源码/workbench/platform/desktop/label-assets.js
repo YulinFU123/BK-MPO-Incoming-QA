@@ -71,12 +71,14 @@ function barcodePng(code, height = 8) {
   return rasterPng(encoded.modules * scale, h, (x) => encoded.bits[Math.floor(x / scale)] === '1');
 }
 function rasterPng(width, height, dark) {
-  const raw = Buffer.alloc((width * 3 + 1) * height, 255);
+  const rowBytes = width * 4 + 1;
+  const raw = Buffer.alloc(rowBytes * height);
   for (let y = 0; y < height; y++) {
-    const start = y * (width * 3 + 1);
-    raw[start] = 0;
+    const start = y * rowBytes + 1;
     for (let x = 0; x < width; x++) {
-      if (dark(x, y)) raw.fill(0, start + 1 + x * 3, start + 4 + x * 3);
+      const offset = start + x * 4;
+      if (dark(x, y)) raw[offset + 3] = 255;
+      else raw.fill(255, offset, offset + 3);
     }
   }
   const chunk = (type, data) => {
@@ -91,7 +93,7 @@ function rasterPng(width, height, dark) {
   ihdr.writeUInt32BE(width);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8;
-  ihdr[9] = 2;
+  ihdr[9] = 6;
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', ihdr),

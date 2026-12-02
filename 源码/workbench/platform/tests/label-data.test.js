@@ -207,6 +207,12 @@ test('grid import keeps independent blank names; cell edits preserve focus nodes
 test('grid cell paste, selection-only fill and delete are undoable, and clearing removes temporary search content', () => {
   const h = harness();
   h.ui.importRows(rows());
+  assert.equal(h.$('labelDataDelete').disabled, true);
+  h.$('labelDataSelectPage').onclick();
+  assert.equal(h.$('labelDataDelete').disabled, false);
+  assert.equal(h.$('labelDataSelectPage').textContent, '取消本页选择');
+  h.$('labelDataSelectPage').onclick();
+  assert.equal(h.$('labelDataDelete').disabled, true);
   const input = h.$('labelDataBody').children[0].children[3].children[0];
   let prevented = false;
   input.onpaste({
@@ -232,6 +238,7 @@ test('grid cell paste, selection-only fill and delete are undoable, and clearing
   h.ui.clear();
   assert.equal(h.$('labelDataFind').value, '');
   assert.equal(h.ui.snapshot().records.length, 0);
+  assert.equal(h.$('labelDataSelectPage').disabled, true);
 });
 test('large batches render only 50 editable rows and preserve off-page data through mode changes and restore', () => {
   const h = harness(),

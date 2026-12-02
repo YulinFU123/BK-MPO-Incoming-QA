@@ -37,10 +37,19 @@
         }
         onChange();
       }
+      const pageRows = () => Array.from(
+        { length: Math.min(size, data.length - page * size) },
+        (_, j) => page * size + j,
+      );
       function tools() {
         $('labelDataCount').textContent =
           `${data.length}行，选中${selected.size}行；第${page + 1}/${Math.max(1, Math.ceil(data.length / size))}页`;
         $('labelDataUndo').disabled = !past.length;
+        $('labelDataDelete').disabled = !selected.size;
+        const indices = pageRows();
+        $('labelDataSelectPage').disabled = !indices.length;
+        $('labelDataSelectPage').textContent =
+          indices.length && indices.every((index) => selected.has(index)) ? '取消本页选择' : '选中本页';
         $('labelDataPrevious').disabled = page === 0;
         $('labelDataNext').disabled = (page + 1) * size >= data.length;
       }
@@ -186,10 +195,7 @@
         status('已撤销上次表格修改。');
       };
       $('labelDataSelectPage').onclick = () => {
-        const indices = Array.from(
-          { length: Math.min(size, data.length - page * size) },
-          (_, j) => page * size + j,
-        );
+        const indices = pageRows();
         const all = indices.every((i) => selected.has(i));
         indices.forEach((i) => (all ? selected.delete(i) : selected.add(i)));
         render();

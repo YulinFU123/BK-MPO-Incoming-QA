@@ -45,10 +45,10 @@
   await check('左侧卡片列表、右侧详情与新建入口完整', () => {
     assert(d.querySelector('.wm-library'), '缺左栏');
     assert(d.getElementById('wmDetail'), '缺右栏');
-    assert(d.querySelector('.wm-header button'), '缺新建');
+    assert(d.querySelector('.wm-header .wm-button.primary'), '缺新建');
   });
   await check('新建窗口仅填写业务信息', () => {
-    d.querySelector('.wm-header button').click();
+    d.querySelector('.wm-header .wm-button.primary').click();
     assert(d.querySelector('.wm-dialog[open]'), '对话框未打开');
     assert(!d.querySelector('.wm-dialog input[type=password]'), '不应出现密码');
   });

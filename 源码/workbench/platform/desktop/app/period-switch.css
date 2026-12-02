@@ -1,0 +1,131 @@
+.period-switch-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.period-switch-wrap :is(.period-previous, .period-rule-toggle) {
+  min-height: 36px;
+  min-width: 6.3em;
+  border: 1px solid var(--line, #cbd7e5);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text, #223953);
+  padding-inline: 11px;
+  cursor: pointer;
+}
+
+.period-switch-wrap :is(.period-previous, .period-rule-toggle):is(:hover, [aria-pressed='true']) {
+  border-color: var(--accent, #0965d8);
+  background: var(--accent-soft, #e7f2ff);
+  color: var(--text, #223953);
+}
+
+.period-switch {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(3.6rem, 1fr));
+  padding: 4px;
+  border: 1px solid var(--line, #cbd7e5);
+  border-radius: 12px;
+  background: var(--surface-2, #eef3f9);
+  color: var(--text, #223953);
+}
+
+.period-switch-indicator {
+  display: none;
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 7px;
+  background: var(--accent-soft, #dcecff);
+  box-shadow: inset 0 0 0 1px var(--accent, #0965d8);
+  pointer-events: none;
+}
+
+.period-switch[data-selected-period] .period-switch-indicator { display: block; }
+.period-switch[data-selected-period='week'] .period-switch-indicator { transform: translateX(100%); }
+.period-switch[data-selected-period='month'] .period-switch-indicator { transform: translateX(200%); }
+
+.period-switch .period-switch-button {
+  position: relative;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: 650 13px/1.15 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.period-switch .period-switch-button[aria-pressed='true'] {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+  font-weight: 750;
+}
+
+.period-switch .period-switch-button[aria-pressed='false']:hover {
+  background: color-mix(in srgb, var(--surface, #fff) 50%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line, #cbd7e5);
+}
+
+.period-switch .period-switch-button:focus-visible {
+  outline: 2px solid var(--focus, var(--accent, #0965d8));
+  outline-offset: 1px;
+}
+
+.period-switch .period-switch-button[aria-pressed='true']:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+
+/* Sidebar and window toolbar are outside both content scrollers. */
+#homeStudio .hs-headline,
+#analysisStudioRoot .lab-analysis-top,
+#analysisStudioRoot:not(:has(.lab-analysis-top, .lab-live-guide)) > .lab-workbench-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  background: var(--canvas, #f4f8fc);
+  box-shadow: 0 1px var(--line, #cbd7e5);
+}
+
+#homeStudio .hs-headline {
+  padding-block: 8px;
+  background: var(--dashboard-canvas, var(--canvas, #f4f8fc));
+  box-shadow: 0 -24px 0 var(--dashboard-canvas, var(--canvas, #f4f8fc)),
+    0 1px var(--line, #cbd7e5);
+}
+#analysisStudioRoot .lab-analysis-top { padding-block: 8px; }
+.period-switch-context {
+  color: var(--muted, #536576);
+  font-size: 12px;
+}
+
+#homeStudio .hs-content { scroll-padding-block-start: 118px; }
+#mainContent:has(#analysisStudioRoot .lab-analysis-top) { scroll-padding-block-start: 76px; }
+
+/* Leave the existing sticky walkthrough above its focus targets. */
+#analysisStudioRoot:has(.lab-live-guide) .lab-analysis-top {
+  position: static;
+  box-shadow: none;
+}
+
+@media (max-width: 760px) {
+  #homeStudio .hs-content { scroll-padding-block-start: 150px; }
+  #mainContent:has(#analysisStudioRoot .lab-analysis-top) { scroll-padding-block-start: 116px; }
+}
+
+@media (forced-colors: active) {
+  .period-switch-indicator { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+  .period-switch .period-switch-button[aria-pressed='true'] {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+}

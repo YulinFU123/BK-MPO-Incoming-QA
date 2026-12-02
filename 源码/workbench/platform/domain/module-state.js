@@ -33,8 +33,10 @@ const defaults = Object.freeze({
   'global:guides': guides.defaults(),
   'global:guides-v2': guides.defaults(),
   'global:guides-v3': guides.defaults(),
+  'global:guides-v4': guides.defaults(),
   'module:home-workspaces': homeWorkspaces.legacyDefaults(),
   'module:home-workspaces-v2': homeWorkspaces.defaults(),
+  'module:home-chart-layouts': { views: [] },
   'module:home-data-source': homeSource.defaults(),
   'module:home-bi-columns': homeSource.homeColumnsDefaults(),
   'module:bi-export': { filters: {}, dictionary: {} },
@@ -42,7 +44,11 @@ const defaults = Object.freeze({
   'module:bi-inbox': { folder: '', scope: '', floor: '', enabled: false, replace: false },
   'module:bi-workflow': biWorkflow.defaults(),
   'module:analysis-studio': analysisStudio.defaults(),
+  'module:background-reports': { enabled: false, sourceId: '', outputFolder: '' },
   'module:analysis-calendar': analysisCalendar.defaults(),
+  'module:analysis-report-scope': { sources: [] },
+  'module:analysis-report-production': { sources: {} },
+  'module:analysis-report-charts': { sources: {} },
   'draft:analysis-calendar': { sourceId: '', rule: null },
   'draft:analysis-source': { source: null },
   'module:analysis': { datasetId: '', start: '', end: '', filters: {}, chart: 'rate' },
@@ -78,10 +84,51 @@ function validate(a, v) {
     value = { ...d, ...v };
   if (!fields(v, Object.keys(d))) bad();
   switch (`${a.scope}:${a.module}`) {
+    case 'module:analysis-report-charts':
+      if (!object(value.sources) || Object.keys(value.sources).length > 32 ||
+          !Object.entries(value.sources).every(([source, period]) =>
+            /^[a-zA-Z0-9-]{1,64}$/.test(source) && !['__proto__', 'prototype', 'constructor'].includes(source) &&
+            ['day', 'week', 'month', 'off'].includes(period))) bad();
+      break;
+    case 'module:background-reports':
+      if (typeof value.enabled !== 'boolean' || !text(value.sourceId, 64) ||
+          (value.sourceId && !/^[a-zA-Z0-9-]+$/.test(value.sourceId)) ||
+          !text(value.outputFolder, 2048) || /[\r\n\t]/.test(value.outputFolder) ||
+          (value.outputFolder && !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(value.outputFolder)) ||
+          (value.enabled && (!value.sourceId || !value.outputFolder))) bad();
+      break;
     case 'module:analysis-studio':
       return analysisStudio.validate(value);
     case 'module:analysis-calendar':
       return analysisCalendar.validate(value);
+    case 'module:analysis-report-scope':
+      if (!Array.isArray(value.sources) || value.sources.length > 12 ||
+          new Set(value.sources).size !== value.sources.length ||
+          value.sources.some((id) => typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(id)))
+        bad();
+      break;
+    case 'module:analysis-report-production': {
+      const sourceId = (id) => typeof id === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(id);
+      const name = (word, max) => text(word, max) && word.length > 0 &&
+        word === word.trim() && !/[\r\n\t]/.test(word);
+      const list = (items, maxCount, maxLength) => Array.isArray(items) && items.length <= maxCount &&
+        new Set(items).size === items.length && items.every((item) => name(item, maxLength));
+      if (!object(value.sources) || Object.keys(value.sources).length > 12) bad();
+      for (const [id, saved] of Object.entries(value.sources)) {
+        if (!sourceId(id) || !fields(saved, ['productionId', 'totalProductionProcesses', 'productionProcessMappings']) ||
+            !sourceId(saved.productionId) || !list(saved.totalProductionProcesses, 24, 512) ||
+            !Array.isArray(saved.productionProcessMappings) || saved.productionProcessMappings.length > 24)
+          bad();
+        const processNames = new Set();
+        for (const rule of saved.productionProcessMappings) {
+          if (!fields(rule, ['process', 'keywords']) || !name(rule.process, 80) ||
+              processNames.has(rule.process) || !list(rule.keywords, 12, 80) || !rule.keywords.length)
+            bad();
+          processNames.add(rule.process);
+        }
+      }
+      break;
+    }
     case 'draft:analysis-calendar':
       return analysisCalendar.draft(value);
     case 'draft:analysis-source':
@@ -90,11 +137,12 @@ function validate(a, v) {
           ...value.source,
           name: value.source.name || '未命名来源',
           confirmed: false,
-        });
+        }, { allowIncompleteFilePath: true });
       return structuredClone(value);
     case 'global:guides':
     case 'global:guides-v2':
     case 'global:guides-v3':
+    case 'global:guides-v4':
       try {
         return guides.validate(value);
       } catch {
@@ -112,6 +160,13 @@ function validate(a, v) {
       return homeSource.preferences(value);
     case 'module:home-bi-columns':
       return homeSource.homeColumns(value);
+    case 'module:home-chart-layouts':
+      try {
+        return homeWorkspaces.chartLayouts(value);
+      } catch {
+        bad();
+      }
+      break;
     case 'global:shell':
       if (
         !['silver', 'glass', 'graphite', 'contrast'].includes(value.theme) ||

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, dialog, ipcMain, session, Menu, safeStorage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, Menu, safeStorage, Tray, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -23,9 +23,13 @@ const { createLabelMemory } = require('../label-memory');
 const { createManagedWorkspaceHost } = require('../managed-workspace-host');
 const { createManagedBIPreview } = require('../managed-bi-preview');
 const { ownDesktopInstance } = require('../single-instance');
+const { createBackgroundRunner } = require('../background-runner');
+const { createBackgroundTray, trayGuid } = require('../background-tray');
 
 app.setName('BK_MPO 智能异常管理工作台');
 const qaRoot = process.env.PLATFORM_DESKTOP_QA_ROOT;
+const startInTray = process.argv.includes('--background') ||
+  Boolean(qaRoot && process.argv.includes('--qa-start-in-tray'));
 const profile = qaRoot
   ? path.resolve(qaRoot, 'profile')
   : path.join(app.getPath('appData'), 'ExceptionAnalysisPlatformPreview');
@@ -40,10 +44,15 @@ let window,
   labelMemory,
   moduleState,
   managedHost,
+  background,
+  tray,
+  checkTimer,
+  explicitExit = false,
   quitting = false;
 const page = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const routes = [
   'analysisStudio',
+  'backgroundReports',
   'managedList',
   'managedCreate',
   'managedUpdate',
@@ -230,6 +239,8 @@ app.whenReady().then(async () => {
         }),
     },
     onLocked: () => {
+      tray?.setEnabled(false);
+      tray?.update('');
       labelFiles?.clear();
       labelMemory?.clearSession();
       legacyHost?.destroyView();
@@ -300,7 +311,7 @@ app.whenReady().then(async () => {
     );
     await moduleState.flush();
   };
-  const lockAll = async () => {
+  const saveAndLock = async () => {
     await flushModuleUI();
     // 排版记忆是次要缓存：关闭时保存失败不阻止退出（避免“暂未关闭”反复弹窗），
     // 关键业务数据由 controller.lock / biHost.close / legacyHost.flush 独立保证。
@@ -315,6 +326,11 @@ app.whenReady().then(async () => {
     analysisStudio?.abort();
     await legacyHost?.flush();
     return controller.lock();
+  };
+  const lockAll = async () => {
+    await background?.pause();
+    try { return await saveAndLock(); }
+    finally { background?.resume(); }
   };
   try {
     const preview = createManagedBIPreview({
@@ -357,6 +373,7 @@ app.whenReady().then(async () => {
     managedHost.close = async () => {};
   }
   const legacyLock = async () => {
+    await background?.pause();
     try {
       await flushModuleUI();
       await biHost?.close();
@@ -367,12 +384,13 @@ app.whenReady().then(async () => {
         '暂未锁定',
         error instanceof PlatformError ? error.message : '当前操作尚未完成，请稍后再锁定。',
       );
-    }
+    } finally { background?.resume(); }
   };
   legacyHost = createLegacyHost({
     window,
     controller,
     onLock: legacyLock,
+    backgroundParked: () => Boolean(tray?.isParked() && tray.reportsEnabled()),
     onAppearance: (value) => window.webContents.send('analysis:appearance', value),
     qa: !!qaRoot,
   });
@@ -388,7 +406,7 @@ app.whenReady().then(async () => {
     controller,
     profile,
     onActivity: () => legacyHost.activity(),
-    onExit: () => window.close(),
+    onExit: () => app.quit(),
     qa: !!qaRoot,
   });
   analysisStudio = createAnalysisStudioHost({
@@ -401,6 +419,14 @@ app.whenReady().then(async () => {
       const r = await dialog.showOpenDialog(window, {
         title: '选择BI或产量下载文件夹',
         properties: ['openDirectory'],
+      });
+      return r.canceled ? null : r.filePaths[0];
+    },
+    pickProductionFile: async () => {
+      const r = await dialog.showOpenDialog(window, {
+        title: '选择产量 Excel 文件',
+        properties: ['openFile'],
+        filters: [{ name: 'Excel 工作簿', extensions: ['xlsx'] }],
       });
       return r.canceled ? null : r.filePaths[0];
     },
@@ -437,6 +463,50 @@ app.whenReady().then(async () => {
       return r.canceled ? null : r.filePaths[0];
     },
   });
+  background = createBackgroundRunner({
+    context: controller.hostContext,
+    memory: moduleState,
+    chooseFolder: () => openDialog({ title: '选择自动保存日报的目录', properties: ['openDirectory', 'createDirectory'] }),
+    openDirectory: folder => shell.openPath(folder),
+    runDaily: options => analysisStudio.runBackgroundDaily(options),
+    onStatus: message => tray?.update(message),
+  });
+  const checkReports = () => {
+    if (controller.status().dataSourceMode === 'records') return;
+    return background.check().catch(error => tray?.update(error.message));
+  };
+  tray = createBackgroundTray({
+    window,
+    createIcon: () => {
+      const image = path.join(__dirname, 'assets', 'logo.ico');
+      return process.platform === 'win32' ? new Tray(image, trayGuid(process.execPath, qaRoot)) : new Tray(image);
+    },
+    buildMenu: template => Menu.buildFromTemplate(template),
+    check: checkReports,
+    openSettings: () => window.webContents.send('analysis:open-background'),
+    quit: () => app.quit(),
+  });
+  const ensureTray = () => {
+    try { tray.ensure(); return true; }
+    catch { return false; }
+  };
+  async function desktopStatus() {
+    const ctx = controller.hostContext();
+    const sourceMode = controller.status().dataSourceMode;
+    const available = Boolean(ctx.unlocked && ctx.file && ctx.mode === 'file' && sourceMode !== 'records');
+    let report;
+    try { report = available ? await background.status() : null; }
+    catch { report = { lastMessage: '暂时无法读取自动日报设置，请在工作区核对配置。' }; }
+    if (ctx.sessionId === controller.hostContext().sessionId) tray.setEnabled(report?.enabled);
+    return { available, sourceMode, trayReady: ensureTray(), enabled: Boolean(report?.enabled),
+      running: Boolean(report?.running), lastMessage: report?.lastMessage || '' };
+  }
+  ensureTray();
+  window.on('show', () => { ensureTray(); legacyHost.activity(); });
+  checkTimer = setInterval(() => { ensureTray(); void checkReports(); }, 60000);
+  checkTimer.unref();
+  app.on('before-quit', () => { explicitExit = true; });
+  window.on('query-session-end', () => { explicitExit = true; });
   ipcMain.on('analysis:activity', (event) => {
     if (
       event.sender === window.webContents &&
@@ -463,6 +533,32 @@ app.whenReady().then(async () => {
         }
         let value;
         if (name === 'analysisStudio') value = await analysisStudio.request(args[0]);
+        else if (name === 'backgroundReports') {
+          const { action, sourceId } = args[0];
+          const fields = action === 'enable' ? ['action', 'sourceId'] : ['action'];
+          if (!['enable','disable','check','status','openFolder','desktopStatus','park','exit','taskbarSettings'].includes(action) ||
+              Object.keys(args[0]).some(key => !fields.includes(key)))
+            throw new PlatformError('INVALID_ARGUMENT', '后台操作无效。');
+          if (action === 'desktopStatus') value = await desktopStatus();
+          else if (action === 'exit') { setImmediate(() => app.quit()); value = true; }
+          else if (action === 'park') {
+            if (!ensureTray()) throw new PlatformError('TRAY_UNAVAILABLE', '系统托盘图标暂时无法创建，请保持窗口打开后重试。');
+            setImmediate(() => window.close());
+            value = true;
+          } else if (action === 'taskbarSettings') {
+            try { await shell.openExternal('ms-settings:taskbar'); }
+            catch { throw new PlatformError('TASKBAR_SETTINGS', '请在 Windows 设置中打开「个性化 → 任务栏」。'); }
+            value = true;
+          } else if (action === 'enable' || action === 'disable') {
+            value = await background.configure(action === 'enable', sourceId);
+            tray.setEnabled(value.enabled);
+            if (value.enabled && action === 'enable') void checkReports();
+          } else if (action === 'openFolder') value = await background.openFolder();
+          else {
+            if (action === 'check') await background.check();
+            value = await background.status();
+          }
+        }
         else if (name.startsWith('managed')) value = await managedHost[name](...args);
         else if (name === 'backup' && controller.status().managedId)
           value = await managedHost.managedBackup({ id: controller.status().managedId });
@@ -557,6 +653,7 @@ app.whenReady().then(async () => {
           window.setTitleBarOverlay({ ...themeModel.windowColors(args[0].theme), height: 34 });
           value = true;
         } else value = await controller[name](...args);
+        if (['managedOpen', 'managedUpdate', 'openDemo', 'unlock'].includes(name)) await desktopStatus();
         if (window.isDestroyed()) throw new PlatformError('SESSION_CHANGED', '窗口已关闭。');
         return { ok: true, value };
       } catch (error) {
@@ -579,32 +676,58 @@ app.whenReady().then(async () => {
     }
     event.preventDefault();
     quitting = true;
-    lockAll()
-      .then(async () => {
-        // 清理阶段尽力而为：任何单一 host 关闭失败都不应卡住退出。
-        await Promise.allSettled([
-          managedHost.close(),
-          moduleState.close(),
-          analysisStudio.close(),
-        ]);
+    const closeWindow = async () => {
+      if (!explicitExit) {
+        await flushModuleUI();
+        const status = await desktopStatus();
         try {
-          legacyHost.dispose();
-        } catch {}
-        try {
-          biHost.dispose();
-        } catch {}
-        window.destroy();
-        app.quit();
-      })
-      .catch((error) => {
-        quitting = false;
-        dialog.showErrorBox(
-          '暂未关闭',
-          error instanceof PlatformError
-            ? error.message
-            : '当前输入还未保存，请检查数据文件与权限后重试。',
-        );
-      });
+          if (!explicitExit && status.trayReady) {
+            tray.park();
+            quitting = false;
+            if (status.enabled) void checkReports();
+            return;
+          }
+          if (!explicitExit) throw new PlatformError('TRAY_UNAVAILABLE', 'Windows 暂时无法创建托盘图标。请稍后再试，或完全退出程序。');
+        } catch (error) {
+          if (!explicitExit) {
+            const choice = await dialog.showMessageBox(window, {
+              type: 'warning', title: '未能收起到后台', message: '窗口仍然打开。',
+              detail: error instanceof PlatformError ? error.message : '请检查 Windows 任务栏后重试。',
+              buttons: ['返回工作台', '完全退出'], defaultId: 0, cancelId: 0,
+            });
+            if (choice.response === 0 && !explicitExit) { quitting = false; return; }
+          }
+        }
+      }
+      await lockAll();
+      clearInterval(checkTimer);
+      tray.dispose();
+      // 清理阶段尽力而为：任何单一 host 关闭失败都不应卡住退出。
+      await Promise.allSettled([
+        managedHost.close(),
+        moduleState.close(),
+        analysisStudio.close(),
+      ]);
+      try {
+        legacyHost.dispose();
+      } catch {}
+      try {
+        biHost.dispose();
+      } catch {}
+      window.destroy();
+      app.quit();
+    };
+    closeWindow().catch((error) => {
+      quitting = false;
+      explicitExit = false;
+      if (!window.isVisible()) window.show();
+      dialog.showErrorBox(
+        '暂未关闭',
+        error instanceof PlatformError
+          ? error.message
+          : '当前输入还未保存，请检查数据文件与权限后重试。',
+      );
+    });
   });
   if (qaRoot) {
     let screenshot = 0;
@@ -624,9 +747,11 @@ app.whenReady().then(async () => {
       contents.on('before-input-event', captureInput),
     );
   }
-  window.once('ready-to-show', () => window.show());
+  const startHidden = startInTray && ensureTray();
+  if (startHidden) tray.park();
+  else window.once('ready-to-show', () => window.show());
   await window.loadFile(path.join(__dirname, 'index.html'));
-  if (!window.isVisible()) window.show();
+  if (!startHidden && !window.isVisible()) window.show();
 }).catch((error) => {
   // Without this handler an initialization rejection leaves a running process
   // with a hidden window, no error message and no close/flush handlers.

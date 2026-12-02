@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const names = [
   'analysisStudio',
+  'backgroundReports',
   'managedList',
   'managedCreate',
   'managedUpdate',
@@ -93,6 +94,12 @@ bridge.onFunctionSearch = (callback) => {
   const listener = () => callback();
   ipcRenderer.on('analysis:function-search', listener);
   return () => ipcRenderer.removeListener('analysis:function-search', listener);
+};
+bridge.onOpenBackground = (callback) => {
+  if (typeof callback !== 'function') throw new TypeError('需要回调。');
+  const listener = () => callback();
+  ipcRenderer.on('analysis:open-background', listener);
+  return () => ipcRenderer.removeListener('analysis:open-background', listener);
 };
 contextBridge.exposeInMainWorld('workbench', Object.freeze(bridge));
 let lastActivity = 0;

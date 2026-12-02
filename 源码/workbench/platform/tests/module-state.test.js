@@ -61,6 +61,21 @@ async function setup(t) {
       service.save({ address: a, data: v, expectedRevision }),
   };
 }
+test('background reports require a saved source and absolute destination, and are opt-in per workspace', async (t) => {
+  const h = await setup(t);
+  const address = { scope: 'module', module: 'background-reports' };
+  const off = { enabled: false, sourceId: '', outputFolder: '' };
+  assert.deepEqual((await h.service.read(address)).data, off);
+  assert.throws(() => model.validate(address, { ...off, enabled: true }));
+  assert.throws(() => model.validate(address, { enabled: true, sourceId: 'daily', outputFolder: '../output' }));
+  const selected = { enabled: true, sourceId: 'daily', outputFolder: 'D:/报表/日报' };
+  await h.save(address, selected);
+  h.setContext({ unlocked: true, epoch: 2, workspace: 'assembly' });
+  assert.deepEqual((await h.service.read(address)).data, off);
+  h.setContext({ unlocked: true, epoch: 3, workspace: 'cutting' });
+  assert.deepEqual((await h.service.read(address)).data, selected);
+});
+
 test('analysis studio and source drafts persist encrypted across workspaces and a store restart', async (t) => {
   const h = await setup(t),
     address = { scope: 'module', module: 'analysis-studio' },

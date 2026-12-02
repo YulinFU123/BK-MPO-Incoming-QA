@@ -95,6 +95,9 @@ main,
 .panel-head p {
   margin-top: 0 !important;
 }
+#entryPanel > .panel-head {
+  padding: 0 !important;
+}
 .panel svg[aria-hidden],
 button svg,
 .part-mark,
@@ -143,6 +146,64 @@ textarea {
   padding: 4px 8px !important;
   border-radius: 6px !important;
 }
+#themeChoices {
+  padding: 4px;
+  margin: -4px;
+}
+#themeChoices .theme-card {
+  grid-template:
+    'sample sample' auto
+    'name control' auto
+    'detail detail' 1fr / minmax(0, 1fr) auto;
+  align-items: start;
+  min-inline-size: 0;
+  gap: 7px 8px;
+  padding: 9px;
+  border-color: var(--input-line);
+}
+#themeChoices .theme-card:hover {
+  border-color: var(--accent);
+}
+#themeChoices .theme-card:has(input:checked) {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#themeChoices .theme-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#themeChoices .theme-card > input {
+  position: static;
+  grid-area: control;
+  align-self: center;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#themeChoices .theme-card > strong {
+  grid-area: name;
+  overflow-wrap: anywhere;
+}
+#themeChoices .theme-card > small {
+  grid-area: detail;
+  overflow-wrap: anywhere;
+}
+#themeChoices .theme-thumbnail {
+  grid-area: sample;
+  min-inline-size: 0;
+  border-radius: 6px;
+}
+#themeChoices .mini-rail {
+  border-inline-end: 1px solid var(--mini-line);
+}
+#themeChoices :is(.mini-input, .mini-table) {
+  background: var(--mini-surface);
+}
+#themeChoices :is(.mini-input, .mini-table span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 :root .theme-card[data-preview-theme='professional'] .theme-thumbnail {
   --mini-rail: #e2e8ef;
   --mini-body: #eef2f6;
@@ -151,26 +212,182 @@ textarea {
   --mini-ink: #142333;
 }
 :root .theme-card[data-preview-theme='glass'] .theme-thumbnail {
-  --mini-rail: #dce7f3;
-  --mini-body: #e7eff8;
-  --mini-surface: #f9fbfe;
+  --mini-rail: #c7e3ea;
+  --mini-body: #e7f0f3;
+  --mini-surface: #f8fcfc;
+  --mini-head: #00666d;
+  --mini-ink: #102d3b;
+  --mini-line: #7996a3;
 }
 :root .theme-card[data-preview-theme='graphite'] .theme-thumbnail {
   --mini-rail: #202b37;
   --mini-body: #171e27;
   --mini-surface: #242e3b;
 }
+@media screen and (forced-colors: none) {
+  #themeChoices .theme-card[data-preview-theme='glass'] .theme-thumbnail {
+    background:
+      radial-gradient(ellipse at 23% 8%, #bed9f0, transparent 68%),
+      var(--mini-body);
+  }
+  #themeChoices .theme-card[data-preview-theme='glass'] .mini-rail {
+    background: linear-gradient(160deg, #f7ffff, #c0e5e6 60%, #bad3ea);
+    box-shadow: inset 0 1px #fff;
+  }
+  #themeChoices .theme-card[data-preview-theme='glass'] .mini-rail > span {
+    background: #527e89;
+  }
+  #themeChoices .theme-card[data-preview-theme='glass'] .mini-rail > span:first-child {
+    background: var(--mini-head);
+  }
+}
+@media (forced-colors: active) {
+  #themeChoices .theme-card:has(input:checked) {
+    border: 2px solid Highlight;
+    padding: 8px;
+    box-shadow: none;
+  }
+  #themeChoices .theme-thumbnail {
+    --mini-rail: Canvas;
+    --mini-body: Canvas;
+    --mini-surface: Canvas;
+    --mini-head: CanvasText;
+    --mini-line: CanvasText;
+    --mini-ink: CanvasText;
+  }
+}
+#appearanceDialog .appearance-preview {
+  background: var(--surface);
+}
+:root[data-ui-theme='glass'][data-theme-surface='legacy'] :is(.topbar, #appearanceDialog .modal-head) {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+:root[data-ui-theme='glass'][data-theme-surface='legacy'] .action-menu {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--input-line);
+  backdrop-filter: none;
+  box-shadow: var(--shadow);
+}
+:root[data-ui-theme='glass'][data-theme-surface='legacy'] .action-menu button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+:root[data-ui-theme='glass'][data-theme-surface='legacy'] .action-menu button:disabled:hover {
+  background: transparent;
+  color: var(--muted);
+}
+:root[data-ui-theme='glass'][data-theme-surface='legacy'] .action-menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media screen and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    :root[data-ui-theme='glass'][data-theme-surface='legacy'] .topbar {
+      background:
+        linear-gradient(110deg, var(--material-shine), transparent 36%, #c0e8e481 100%),
+        var(--material-fill);
+      border-color: var(--material-edge);
+      backdrop-filter: blur(14px) saturate(1.10);
+    }
+    :root[data-ui-theme='glass'][data-theme-surface='legacy'] #appearanceDialog .modal-head {
+      background:
+        linear-gradient(120deg, #f8ffff, #daedf0 85%),
+        var(--surface-2);
+    }
+    :root[data-ui-theme='glass'][data-theme-surface='legacy'] .action-menu {
+      background: color-mix(in srgb, var(--surface) 55%, var(--material-fill));
+      backdrop-filter: blur(14px) saturate(1.10);
+      box-shadow: var(--material-shadow);
+    }
+  }
+}
+@media (forced-colors: active) {
+  :root[data-ui-theme='glass'][data-theme-surface='legacy'] .action-menu button:hover:not(:disabled) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+@media (max-width: 620px) {
+  #appearanceDialog :is(.appearance-body, .modal-head) {
+    padding: 14px;
+  }
+  #appearanceDialog .preview-inputs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  }
+}
+@media (max-width: 390px) {
+  #appearanceDialog :is(#themeChoices, .appearance-options) {
+    grid-template-columns: 1fr;
+  }
+}
 dialog {
   max-width: calc(100vw - 24px) !important;
   max-height: calc(100vh - 24px) !important;
 }
-@media (min-width: 961px) {
+#entryForm .entry-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 18px;
+  align-items: start;
+  background: var(--surface-subtle);
+  border-radius: 8px;
+}
+#entryForm .entry-actions > .left {
+  min-width: 0;
+  gap: 8px;
+}
+#entryForm :is(#saveStatus, #entryReadiness) {
+  overflow-wrap: anywhere;
+}
+#entryForm #saveStatus:not(:empty) {
+  flex-basis: 100%;
+}
+#recordsPanel .table-tools {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) auto;
+}
+#recordsPanel .table-tools > .tool-left,
+#recordsPanel .table-tools > .tool-right {
+  width: auto;
+  min-width: 0;
+}
+#recordsPanel #search {
+  min-width: min(100%, 172px);
+  flex: 1 1 172px;
+}
+#recordsPanel .data-table td.row-actions {
+  box-shadow: -4px 0 8px color-mix(in srgb, var(--page) 82%, transparent);
+}
+#followupPanel .followup-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+#followupPanel .followup-tools :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+#workspace :is(.btn, .top-button, .icon-btn):focus-visible,
+#workspace details > summary:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+@media (max-width: 1140px) {
+  #recordsPanel .table-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 901px) {
   #fieldsGrid {
     grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
     column-gap: 24px;
   }
 }
-@media (max-width: 960px) {
+@media (max-width: 900px) {
   #fieldsGrid {
     grid-template-columns: minmax(0, 1fr);
     gap: 22px;
@@ -190,8 +407,13 @@ dialog {
     padding-left: 14px;
     padding-right: 14px;
   }
-  .entry-actions {
-    flex-wrap: wrap;
+  #entryForm .entry-actions,
+  #followupPanel .followup-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #entryForm .entry-actions > .right {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 [data-fusion-theme='graphite'] {
@@ -214,11 +436,12 @@ dialog {
   color-scheme: light;
 }
 [data-fusion-theme='glass'] {
-  --page: #e7eff8 !important;
-  --panel: #f9fbfe !important;
-  --panel-subtle: #e9f1fa;
-  --line: #b5c9df !important;
-  --primary: #0864b8 !important;
+  --page: #e7f0f3 !important;
+  --panel: #f8fcfc !important;
+  --panel-subtle: #eff6f7;
+  --text: #102d3b !important;
+  --line: #adc4cd !important;
+  --primary: #00666d !important;
 }
 @media (prefers-reduced-motion: reduce) {
   * {

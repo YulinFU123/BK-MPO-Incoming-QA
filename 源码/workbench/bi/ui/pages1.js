@@ -68,8 +68,8 @@ PAGES.data = el => {
     h('div', { class: 'g3' },
       field('业务日期来源', seg([{ v: '业务日期', t: '用“业务日期”列' }, { v: '记录时间', t: '按记录时间推算' }], P['业务日期来源'], v => { P['业务日期来源'] = v; touch(); }), '记录时间模式下，早于切换时刻算前一生产日（夜班跨零点）'),
       field('业务日切换时间', h('input', { type: 'time', value: P['业务日切换时间'], onchange: e => { P['业务日切换时间'] = e.target.value; touch(); } }), '仅在“按记录时间推算”时生效'),
-      field('重新导入全部文件', h('div', { class: 'gap' }, toggle(P['重新导入全部文件'] === '是', v => { P['重新导入全部文件'] = v ? '是' : '否'; touch(); }), h('span', { class: 'hint' }, '开启=下次生成忽略已导入记录，全部重读'))),
-      field('导入后归档原表', h('div', { class: 'gap' }, toggle(P['导入后归档原表'] === '是', v => { P['导入后归档原表'] = v ? '是' : '否'; touch(); }), h('span', { class: 'hint' }, '开启=成功导入的文件移到“已导入”子文件夹')))),
+      field('重新导入全部文件', h('div', { class: 'gap' }, toggle(P['重新导入全部文件'] === '是', v => { P['重新导入全部文件'] = v ? '是' : '否'; touch(); }, false, '重新导入全部文件'), h('span', { class: 'hint' }, '开启=下次生成忽略已导入记录，全部重读'))),
+      field('导入后归档原表', h('div', { class: 'gap' }, toggle(P['导入后归档原表'] === '是', v => { P['导入后归档原表'] = v ? '是' : '否'; touch(); }, false, '导入后归档原表'), h('span', { class: 'hint' }, '开启=成功导入的文件移到“已导入”子文件夹')))),
     h('div', { class: 'mt' }, field('去重字段（这些字段都相同的记录只保留一条，新文件覆盖旧记录）',
       chips(cols.length ? cols.map(c => c.name) : splitv(P['去重字段']), splitv(P['去重字段']), s => { P['去重字段'] = s.join('、'); touch(); })))));
 
@@ -86,7 +86,7 @@ PAGES.data = el => {
         return h('tr', {}, h('td', {}, h('b', {}, c.name)), h('td', { style: { color: '#6b7a90', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, c.sample), h('td', { class: 'num' }, fmt(c.unique)),
           h('td', {}, h('div', { class: 'gap' }, h('div', { class: 'bar', style: { width: '60px' } }, h('i', { style: { width: Math.min(100, c.empty * 100) + '%', background: c.empty > .5 ? '#d9822b' : '#2e75b6' } })), h('small', {}, (c.empty * 100).toFixed(0) + '%'))),
           h('td', { style: { width: '170px' } }, sel(S.meta.roles, m.role, v => { m.role = v; touch(); render(); })),
-          h('td', {}, toggle(m.show, v => { m.show = v; touch(); }, true)));
+          h('td', {}, toggle(m.show, v => { m.show = v; touch(); }, true, '在明细中显示' + c.name)));
       })))) : empty('扫描到数据后，这里会列出原表所有列')));
 
   // 全局筛选规则
@@ -95,11 +95,11 @@ PAGES.data = el => {
   el.append(card('全局筛选规则', '对所有报表生效，从上到下依次执行', h('button', { class: 'btn sm pri', onclick: () => { rules.push({ enabled: true, col: colNames[0] || '', op: '等于', vals: [] }); touch(); render(); } }, '+ 添加规则'),
     h('div', { class: 'g3' },
       field('全局排除站点关键字', tags(splitv(P['全局排除站点关键字']), v => { P['全局排除站点关键字'] = v.join('、'); touch(); }, '如：返修'), '责任站点包含这些字的不统计'),
-      field('剔除责任员工为空', h('div', { class: 'gap' }, toggle(P['剔除责任员工为空'] === '是', v => { P['剔除责任员工为空'] = v ? '是' : '否'; touch(); }))),
-      field('自动生成单工序表', h('div', { class: 'gap' }, toggle(P['自动生成单工序表'] === '是', v => { P['自动生成单工序表'] = v ? '是' : '否'; touch(); }), h('span', { class: 'hint' }, '每个工序再各出一张分析表')))),
+      field('剔除责任员工为空', h('div', { class: 'gap' }, toggle(P['剔除责任员工为空'] === '是', v => { P['剔除责任员工为空'] = v ? '是' : '否'; touch(); }, false, '剔除责任员工为空'))),
+      field('自动生成单工序表', h('div', { class: 'gap' }, toggle(P['自动生成单工序表'] === '是', v => { P['自动生成单工序表'] = v ? '是' : '否'; touch(); }, false, '自动生成单工序表'), h('span', { class: 'hint' }, '每个工序再各出一张分析表')))),
     h('hr', { class: 's' }),
     rules.length ? h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['启用', '字段', '运算', '值（回车添加）', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, rules.map((ru, i) => h('tr', {}, h('td', {}, toggle(ru.enabled !== false, v => { ru.enabled = v; touch(); }, true)),
+      h('tbody', {}, rules.map((ru, i) => h('tr', {}, h('td', {}, toggle(ru.enabled !== false, v => { ru.enabled = v; touch(); }, true, '启用筛选规则 ' + (i + 1))),
         h('td', { style: { width: '220px' } }, sel(colNames.length ? colNames : [ru.col], ru.col, v => { ru.col = v; touch(); })),
         h('td', { style: { width: '120px' } }, sel(S.meta.ops, ru.op, v => { ru.op = v; touch(); })),
         h('td', {}, tags(ru.vals || (ru.vals = []), () => touch(), '值')),

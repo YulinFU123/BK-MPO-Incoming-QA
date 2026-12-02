@@ -5,6 +5,7 @@ window.createWorkspaceManager = ({
   onOldFile,
   onDemo,
   beforeLeave,
+  backgroundButton,
   onGuide = () => {},
 }) => {
   const Q = window.WorkspaceQuery;
@@ -222,8 +223,8 @@ window.createWorkspaceManager = ({
     await open();
     notify('已恢复「' + restored.name + '」。');
   }
-  function deleteButton(item, label = '删除工作区') {
-    const button = btn(label, () => deleteWorkspace(item), 'danger');
+  function deleteButton(item) {
+    const button = btn('删除工作区', () => deleteWorkspace(item), 'danger');
     button.setAttribute('aria-label', '删除工作区：' + item.name);
     return button;
   }
@@ -244,6 +245,7 @@ window.createWorkspaceManager = ({
       el('p', '', '创建和管理不同工序的异常记录工作区，每个工作区独立保存数据、分析与配置。'),
     );
     const headerActions = el('div', 'wm-header-actions');
+    if (backgroundButton) headerActions.append(backgroundButton('wm-button'));
     headerActions.append(
       btn('新手引导', onGuide),
       btn('＋ 新建工作区', () => createDialog(), 'primary'),
@@ -284,10 +286,12 @@ window.createWorkspaceManager = ({
         await remember();
         renderCards();
       });
-    const modes = el('div', 'wm-modes');
+    const modes = el('div', 'wm-modes control-segments');
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', '工作区视图');
     for (const [mode, label] of [
-      ['cards', '▦ 卡片视图'],
-      ['list', '☷ 列表视图'],
+      ['cards', '卡片视图'],
+      ['list', '列表视图'],
     ]) {
       const b = btn(
         label,
@@ -308,7 +312,9 @@ window.createWorkspaceManager = ({
     cards.id = 'wmCards';
     left.append(cards);
     const foot = el('footer', 'wm-library-footer');
-    foot.append(
+    const utilities = el('details', 'wm-utility-disclosure'),
+      commands = el('div', 'wm-utility-actions');
+    commands.append(
       btn('打开旧密码文件', () => {
         hide();
         onOldFile();
@@ -317,6 +323,13 @@ window.createWorkspaceManager = ({
         await api('managedRestore');
         await open();
       }),
+      btn('查看示例数据', () => {
+        hide();
+        onDemo();
+      }),
+    );
+    utilities.append(el('summary', '', '兼容、恢复与示例'), commands);
+    foot.append(
       btn(includeArchived ? '隐藏归档' : '查看归档', async () => {
         showDeleted = false;
         includeArchived = !includeArchived;
@@ -327,10 +340,7 @@ window.createWorkspaceManager = ({
         search = '';
         await open();
       }),
-      btn('查看示例数据', () => {
-        hide();
-        onDemo();
-      }),
+      utilities,
     );
     foot.append(el('small', '', showDeleted
       ? '回收站中的工作区保留原数据与配置，恢复后即可继续使用。'
@@ -531,7 +541,6 @@ window.createWorkspaceManager = ({
       actions.append(
         btn(item.id === activeId ? '继续工作' : '打开工作区', () => enter(item), 'open'),
         btn('详情', () => choose(item)),
-        deleteButton(item, '删除'),
       );
       card.append(actions);
       if (item.archived) card.append(el('small', 'wm-archived', '已归档'));
@@ -544,11 +553,8 @@ window.createWorkspaceManager = ({
       return;
     }
     const create = el('article', 'wm-create-card');
-    const plus = btn('＋', () => createDialog(), 'wm-big-plus');
-    plus.setAttribute('aria-label', '新建工作区');
-    create.append(plus, el('h2', '', '新建工作区'), el('p', '', '按工序或异常场景建立独立工作区'));
     create.append(
-      btn('空白工作区', () => createDialog()),
+      el('h2', '', '从已有配置创建'),
       btn('使用模板创建', () => createDialog('template')),
       btn('复制现有工作区配置', () => createDialog('copy')),
     );
@@ -696,19 +702,17 @@ window.createWorkspaceManager = ({
       ['last-month', '上月'],
       ['90', '近90天'],
       ['all', '全部'],
-    ])
-      scope.append(
-        btn(
-          label,
-          async () => {
-            await patch({ analysis: { ...selected.analysis, range: v } });
-            const r = await api('managedReport', { id: selected.id });
-            applyReport(r);
-            renderDetail();
-          },
-          selected.analysis.range === v ? 'chosen' : '',
-        ),
-      );
+    ]) {
+      const active = selected.analysis.range === v;
+      const choice = btn(label, async () => {
+        await patch({ analysis: { ...selected.analysis, range: v } });
+        const r = await api('managedReport', { id: selected.id });
+        applyReport(r);
+        renderDetail();
+      }, active ? 'chosen' : '');
+      choice.setAttribute('aria-pressed', String(active));
+      scope.append(choice);
+    }
     const grain = select(
       [
         ['day', '按天'],

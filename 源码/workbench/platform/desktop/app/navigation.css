@@ -242,8 +242,22 @@
   text-align: left;
   font: inherit;
 }
-.function-result:is(:hover, .selected) {
+.function-result.selected {
   background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.function-results {
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+}
+.function-result .function-copy strong {
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  .function-result.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 .function-tag {
   color: var(--muted);

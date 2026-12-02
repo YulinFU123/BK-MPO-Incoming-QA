@@ -146,12 +146,14 @@ test('source choice controls the entire directory/search/action graph while pres
   assert.equal(N.safeRoute('bi-trends', 'records'), 'home');
   assert.equal(N.safeRoute('label-studio', 'bi'), 'label-studio');
   assert(!N.destinationAllowed('action:batch-scan', 'bi'));
-  assert.equal(N.search('').length, 42, 'all compatibility routes remain registered');
+  assert.equal(N.routes.length, 33, 'all compatibility routes remain registered');
+  assert.equal(N.search('').length, 41, 'one BI alias shares the same destination');
+  assert.equal(N.resolveView('analysis-studio', 'bi').view, N.resolveView('bi-center', 'bi').view);
 });
 
 test('actual homepage sidebar and global buttons switch together without exposing the opposite workflow', async () => {
   const d = dom();
-  for (const id of ['primaryNavigation', 'toolbarImport']) d.add(id);
+  for (const id of ['primaryNavigation', 'toolbarImport', 'dashboardPath']) d.add(id);
   let mode = 'bi';
   const actions = [],
     rows = new Map();
@@ -188,7 +190,7 @@ test('actual homepage sidebar and global buttons switch together without exposin
   load('home-studio.js', context);
   const ui = context.window.createHomeStudio({
     api: async () => {},
-    getContext: () => ({ dataSourceMode: mode }),
+    getContext: () => ({ unlocked: true, dataSourceMode: mode }),
     onNavigate: (x) => actions.push(x),
     onAction: (x) => actions.push(x),
     onAnalysisTab: (x) => actions.push(x),
@@ -201,17 +203,63 @@ test('actual homepage sidebar and global buttons switch together without exposin
   assert.doesNotMatch(nav(), /BI自由分析/);
   assert.match(nav(), /夹具标签/);
   assert(!/新建记录|扫码|待办/.test(tools()));
-  assert.match(tools(), /BI数据与导入.*日周月分析.*横向A4报告/);
+  assert.match(tools(), /BI数据与导入/);
+  assert.doesNotMatch(tools(), /日周月分析|横向A4报告/);
+  const selectedNames = () => d.all().filter((n) =>
+    n.tagName === 'button' && n.attributes['aria-current'] === 'page'
+  ).map((n) => n.textContent.trim());
+  const homeNavigationButton = d.document.getElementById('hsNavigation').firstElementChild;
+  assert.deepEqual(selectedNames(), ['首页分析']);
+  ui.setRoute('analysis-studio');
+  assert.deepEqual(selectedNames(), ['BI工作台']);
+  const biNavigationButton = d.all().find((node) => node.tagName === 'button' &&
+    node.attributes['aria-current'] === 'page');
+  assert.equal(biNavigationButton.parent.id, 'hsNavigation');
+  assert.match(biNavigationButton.className, /hs-nav-primary/);
+  assert.equal(biNavigationButton.attributes['aria-label'], 'BI工作台');
+  assert.equal(biNavigationButton.title, 'BI工作台');
+  assert.notEqual(biNavigationButton.firstElementChild.firstElementChild.attributes.d,
+    homeNavigationButton.firstElementChild.firstElementChild.attributes.d);
+  const biPath = d.document.getElementById('dashboardPath').firstElementChild;
+  ui.setRoute('analysis-studio');
+  assert.equal(d.document.getElementById('dashboardPath').firstElementChild, biPath);
+  assert.equal(biNavigationButton.attributes['aria-current'], 'page');
+  ui.setRoute('bi-daily');
+  assert.deepEqual(selectedNames(), ['BI工作台']);
+  ui.setRoute('home');
+  assert.deepEqual(selectedNames(), ['首页分析']);
+  assert.equal(d.document.getElementById('hsNavigation').firstElementChild, homeNavigationButton);
+  const search = d.document.getElementById('hsSearch');
+  search.value = '装管';
   const importButton = d
     .all()
     .find((n) => n.tagName === 'button' && n.textContent === 'BI数据与导入');
   importButton.onclick();
   assert.deepEqual(actions, ['sources']);
+  ui.setRoute('home');
+  assert.equal(d.document.getElementById('hsSearch'), search);
+  assert.equal(search.value, '装管');
+  const group = d.all().find((item) => item.className === 'hs-nav-group');
+  const shortcut = d.all().find((item) => item.className?.includes('hs-nav-compact-item'));
+  assert.equal(shortcut.attributes['aria-label'], '设置与恢复');
+  group.open = false;
+  group.ontoggle();
+  ui.setRoute('security');
+  assert.equal(group.open, false);
+  assert.equal(group.dataset.currentGroup, 'true');
+  assert.equal(shortcut.dataset.currentGroup, 'true');
+  shortcut.onclick();
+  assert.equal(actions.at(-1), 'settings-hub');
+  ui.setRoute('settings-hub');
+  assert.equal(shortcut.attributes['aria-current'], 'page');
+  ui.setRoute('home');
+  assert.equal(group.dataset.currentGroup, undefined);
   mode = 'records';
   ui.setRoute('home');
   assert(!/BI自由分析|BI工作台/.test(nav()));
   assert.match(nav(), /快捷录入.*记录查询.*待办跟进/);
-  assert.match(tools(), /新建记录.*扫码.*待办跟进/);
+  assert.match(tools(), /新建记录/);
+  assert.doesNotMatch(tools(), /扫码|待办跟进/);
   assert(!/BI数据与导入/.test(tools()));
 });
 
@@ -222,7 +270,6 @@ test('actual function search and directory hubs filter routes again after a work
     'homeMain',
     'homeAside',
     'analysisMain',
-    'analysisAside',
     'dataImports',
     'dataRules',
     'settingsMain',
@@ -277,7 +324,19 @@ test('actual function search and directory hubs filter routes again after a work
       .filter((n) => n.dataset.destination)
       .map((n) => n.dataset.destination);
   assert(destinations().every((id) => N.destinationAllowed(id, 'bi')));
-  assert(!d.document.getElementById('functionResults').textContent.includes('批量扫码'));
+  const results = d.document.getElementById('functionResults');
+  assert(!results.textContent.includes('批量扫码'));
+  const routes = d.document.getElementById('analysisMain').children
+    .flatMap((section) => section.children).filter((node) => node.dataset.destination);
+  assert.deepEqual(routes.map((node) => node.dataset.destination), ['bi-center']);
+  const query = d.document.getElementById('functionQuery');
+  const initial = results.textContent;
+  query.value = '首页分析';
+  query.oninput({ isComposing: true });
+  assert.equal(results.textContent, initial);
+  query.oncompositionend();
+  assert.match(results.textContent, /工作台/);
+  assert.doesNotMatch(results.textContent, /BI工作台/);
   d.document.getElementById('functionDialog').close();
   mode = 'records';
   ui.setView();

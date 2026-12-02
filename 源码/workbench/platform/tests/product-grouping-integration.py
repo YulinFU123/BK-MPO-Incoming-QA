@@ -37,7 +37,7 @@ class ProductTests(unittest.TestCase):
     def test_real_workflow_and_legacy_process_valued_headers_stay_processes(self):
         s,ids=self.legacy();changed={**s,'mapping':{**s['mapping'],'process':ids['Workflow Step in Charge']}}
         store.import_files(self.db,changed)
-        self.assertEqual(self.home(changed)['grouping']['label'],'工序')
+        self.assertEqual(self.home(changed)['grouping']['label'],'责任工序')
         self.assertEqual(grouping_semantics.describe(s,['装管'])['kind'],'process')
 
     def test_family_classification_does_not_depend_on_the_current_filter_or_date_range(self):
@@ -60,7 +60,7 @@ class ProductTests(unittest.TestCase):
         config={'sources':[s],'activeSource':s['id'],'report':settings}
         snapshot=service.handle(self.db,{'action':'reportData','config':config})
         self.assertEqual(snapshot['charts'][0]['title'],'产品类型分布')
-        node=os.environ.get('PLATFORM_NODE',r'C:\Users\yulinf\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe')
+        node=os.environ.get('PLATFORM_NODE','node')
         script="const fs=require('node:fs'),a=require('./domain/a4-report'),d=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(JSON.stringify(a.compose(d.charts,d.settings,{title:d.title})));"
         run=subprocess.run([node,'-e',script],input=json.dumps({'charts':snapshot['charts'],'title':snapshot['title'],'settings':settings}),encoding='utf-8',capture_output=True,cwd=Path(__file__).parents[1],check=True)
         pages=json.loads(run.stdout)['pages'];target=self.root/'产品.xlsx'

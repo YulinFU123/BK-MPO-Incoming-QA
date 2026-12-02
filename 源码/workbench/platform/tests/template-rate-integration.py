@@ -1,6 +1,6 @@
 """Exercise the native daily rate sheet with synthetic quantities."""
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 import os
@@ -31,6 +31,216 @@ def workbook():
 
 
 class TemplateRateTests(unittest.TestCase):
+    def test_grouped_daily_rate_has_one_horizontal_trend_per_scope(self):
+        def section(identity, label, qty, amount, reasons):
+            return {'id': identity, 'label': label, 'reasonScope': 'quantities',
+                    'rules': [{'label': reason} for reason in reasons], 'days': [
+                {'date': f'2026-11-{16 + index}', 'quantity': count, 'production': total,
+                 'rates': {reason: daily[index] for reason, daily in reasons.items()}}
+                for index, (count, total) in enumerate(zip(qty, amount, strict=True))
+            ]}
+        cut = {'物料穿错': (13, 13, 9)}
+        join = {'MPO并纤反': (28, 26, 11), 'MMC并纤反': (36, 2, 30)}
+        tube = {
+            'MPO装管反': (25, 27, 10), 'MMC装管反': (3, 3, 4), 'LCD装管反': (30, 21, 31),
+            'MPO插芯内断纤': (6, 4, 8), 'MMC插芯内断纤': (14, 13, 11), 'LCD插芯内断纤': (15, 23, 20),
+            'MPO纤缩/无纤': (58, 25, 3), 'MMC纤缩/无纤': (5, 16, 22), 'LCD纤缩/无纤': (26, 11, 12),
+            'MPO PIN孔堵': (4, 17, 17), 'MMC PIN孔堵': (3, 7, 19),
+        }
+        sections = [
+            section('overall', '总', [266, 208, 207], [109319, 105023, 120309], {**cut, **join, **tube}),
+            section('cut', '剪线', [13, 13, 9], [31540, 33979, 35840], cut),
+            section('join', '并带', [64, 28, 41], [13881, 6578, 6039], join),
+            section('tube', '装管', [189, 167, 157], [32098, 30882, 40114], tube),
+        ]
+        report = {'layout': 'groupedDaily', 'sections': sections, 'productionName': '总产量手填',
+                  'scope': '总产量为独立口径'}
+        self.assertEqual(rate_report.template_rate_chart_count(report), 4)
+        payload, result = rate_report.append_template_rate(workbook(), report)
+        self.assertEqual(result['chartCount'], 4)
+        self.assertAlmostEqual(result['overallRate'], (266 + 208 + 207) / (109319 + 105023 + 120309))
+        result = load_workbook(BytesIO(payload), data_only=True)
+        sheet = result['不良率']
+        starts = [row[0].row for row in sheet.iter_rows(max_col=2)
+                  if row[0].value == '日期' or row[1].value == '日期']
+        self.assertEqual(starts[0], 1)
+        self.assertEqual(len(starts), len(sections))
+        self.assertEqual({str(merge) for merge in sheet.merged_cells.ranges},
+                         {f'A{start}:A{start + len(item["rules"]) + 3}'
+                          for start, item in zip(starts[1:], sections[1:], strict=True)})
+        self.assertEqual([sheet[f'A{start}'].value for start in starts[1:]], ['剪\n线', '并\n带', '装\n管'])
+        self.assertEqual(sheet[f'A{starts[1]}'].font.name, 'Microsoft YaHei')
+        self.assertEqual(sheet[f'A{starts[1]}'].font.sz, 18)
+        self.assertTrue(sheet[f'A{starts[1]}'].alignment.wrap_text)
+        self.assertEqual(sheet['A1'].font.name, 'Aptos')
+        self.assertEqual(sheet['A1'].fill.fgColor.rgb, 'FF9BC2E6')
+        self.assertEqual(sheet[f'A{starts[1]}'].fill.fgColor.rgb, 'FF9BC2E6')
+        self.assertEqual(sheet[f'E{starts[3] + len(tube) + 3}'].border.right.style, 'thin')
+        self.assertTrue(sheet['A12'].alignment.shrink_to_fit)
+        self.assertEqual((sheet.page_setup.orientation, sheet.page_setup.fitToHeight), ('landscape', 1))
+        self.assertFalse(sheet.sheet_view.showGridLines)
+        date_widths = {column: dim.width for dim in sheet.column_dimensions.values()
+                       for column in range(dim.min, dim.max + 1)}
+        self.assertTrue(all(date_widths[column] >= 11 for column in range(2, 6)))
+        for start, item in zip(starts, sections, strict=True):
+            label_column = 1 if item['id'] == 'overall' else 2
+            self.assertEqual([sheet.cell(i, label_column).value for i in range(start, start + 4)],
+                             ['日期', '产量', '不良数', '不良率'])
+            self.assertEqual([sheet.cell(start, j).value for j in range(label_column + 1, label_column + 4)],
+                             [datetime(2026, 11, day) for day in (16, 17, 18)])
+            for column, point in enumerate(item['days'], label_column + 1):
+                self.assertEqual(sheet.cell(start + 1, column).value, point['production'])
+                self.assertEqual(sheet.cell(start + 2, column).value, point['quantity'])
+                self.assertAlmostEqual(sheet.cell(start + 3, column).value,
+                                       point['quantity'] / point['production'])
+                for offset, reason in enumerate(point['rates'], start + 4):
+                    self.assertEqual(sheet.cell(offset, label_column).value, reason)
+                    self.assertEqual(sheet.cell(offset, column).value, point['rates'][reason])
+        self.assertEqual(len(sheet._charts), 4)
+        chart_helpers = [row[1] for row in sheet.iter_rows(min_col=1, max_col=2)
+                         if row[0].value == '趋势数据']
+        self.assertEqual(len(chart_helpers), 4)
+        # Desktop Excel reads the helper cell's format when rendering point labels.
+        self.assertTrue(all(cell.number_format == '0.00%' for cell in chart_helpers))
+        for chart, start in zip(sheet._charts, starts, strict=True):
+            # One gutter column separates the widest matrix (A:E) from its chart (G:...).
+            self.assertEqual((chart.anchor._from.col, chart.anchor._from.row), (6, start - 1))
+            self.assertLessEqual(chart.anchor.to.col - chart.anchor._from.col, 6)
+            self.assertTrue(chart.series[0].dLbls.showVal)
+            self.assertEqual(chart.x_axis.numFmt.formatCode, rate_report.GROUPED_SHORT_DATE_FORMAT)
+            self.assertEqual(chart.series[0].spPr.line.solidFill.srgbClr, '156082')
+        self.assertTrue(all(left.anchor.to.row < right.anchor._from.row
+                            for left, right in zip(sheet._charts, sheet._charts[1:])))
+        result.close()
+        formulas = load_workbook(BytesIO(payload))
+        self.addCleanup(formulas.close)
+        sheet = formulas['不良率']
+        self.assertEqual(sheet['B3'].value, 266)
+        self.assertIn('B3/B2', sheet['B4'].value)
+        cut_start, join_start, tube_start = starts[1:]
+        self.assertEqual(sheet[f'C{cut_start + 2}'].value, f'=SUM(C{cut_start + 4})')
+        self.assertEqual(sheet[f'C{join_start + 2}'].value, f'=SUM(C{join_start + 4}:C{join_start + 5})')
+        self.assertEqual(sheet[f'C{tube_start + 2}'].value,
+                         f'=SUM(C{tube_start + 4}:C{tube_start + len(tube) + 3})')
+
+    def test_grouped_daily_keeps_totals_when_detail_is_partial_and_sums_known_zero(self):
+        days = [{'date': '2026-11-16', 'quantity': 7, 'production': 100, 'rates': {'原因': 6}},
+                {'date': '2026-11-17', 'quantity': 0, 'production': 100, 'rates': {'原因': 0}},
+                {'date': '2026-11-18', 'quantity': 0, 'production': 100}]
+        group = {'rules': [{'label': '原因'}], 'days': days}
+        payload, _ = rate_report.append_template_rate(workbook(), {
+            'layout': 'groupedDaily',
+            'sections': [{'id': 'overall', 'label': '总', **group}, {'id': 'cut', 'label': '剪线', **group}],
+        })
+        report = load_workbook(BytesIO(payload))
+        self.addCleanup(report.close)
+        sheet = report['不良率']
+        start = next(cell.row for cell in sheet['B'] if cell.value == '日期')
+        self.assertEqual((sheet[f'C{start + 2}'].value, sheet[f'D{start + 2}'].value, sheet[f'E{start + 2}'].value),
+                         (7, f'=SUM(D{start + 4})', 0))
+        cache = load_workbook(BytesIO(payload), data_only=True)
+        self.addCleanup(cache.close)
+        self.assertEqual(cache['不良率'][f'D{start + 2}'].value, 0)
+
+    def test_grouped_daily_rate_missing_value_and_long_window(self):
+        days = [{'date': f'2026-11-{day:02}', 'quantity': 1, 'production': None if day == 2 else 1000,
+                 'rateReason': '请填写总产量' if day == 2 else ''} for day in range(1, 10)]
+        payload, summary = rate_report.append_template_rate(workbook(), {
+            'layout': 'groupedDaily', 'sections': [{'id': 'overall', 'label': '总', 'days': days}],
+        })
+        self.assertEqual(summary['validPoints'], 8)
+        self.assertIsNone(summary['overallRate'])
+        result = load_workbook(BytesIO(payload))
+        sheet = result['不良率']
+        self.assertEqual(len(sheet._charts), 1)
+        self.assertFalse(sheet.sheet_properties.pageSetUpPr.fitToPage)
+        self.assertIsNotNone(sheet.page_setup.scale)
+        self.assertIn('C3/C2', sheet['C4'].value)
+        self.assertIsNone(sheet['C5'].value)
+        self.assertNotIn('产量核对', [row[0].value for row in sheet.iter_rows(min_col=1, max_col=1)])
+        self.assertEqual(sum(row[0].value == '日期' for row in sheet.iter_rows(min_col=1, max_col=1)), 2)
+        series = sheet._charts[0].series[0]
+        self.assertEqual(series.val.numRef.numCache.ptCount, 9)
+        self.assertEqual([point.idx for point in series.val.numRef.numCache.pt], [0, 2, 3, 4, 5, 6, 7, 8])
+        result.close()
+
+    def test_grouped_chart_sizes_and_daily_axis_cover_short_sparse_and_long_periods(self):
+        def dimensions(chart):
+            return (chart.anchor.to.col - chart.anchor._from.col,
+                    chart.anchor.to.row - chart.anchor._from.row)
+
+        start = date(2026, 11, 4)
+        totals = []
+        for offsets in (range(3), (0, 2, 4, 6), range(14), range(31)):
+            with self.subTest(days=len(offsets)):
+                dates = [start + timedelta(days=offset) for offset in offsets]
+                days = [{'date': d.isoformat(), 'quantity': 5 if index % 2 else 0, 'production': 1000}
+                        for index, d in enumerate(dates)]
+                base = {'days': days}
+                sections = [{'id': 'overall', 'label': '总', **base}, {'id': 'cut', 'label': '剪线', **base}]
+                report = {'layout': 'groupedDaily', 'sections': sections}
+                payload, summary = rate_report.append_template_rate(workbook(), report)
+                loaded = load_workbook(BytesIO(payload))
+                self.addCleanup(loaded.close)
+                sheet = loaded['不良率']
+                segment_count = (len(dates) + 13) // 14
+                self.assertEqual(len(sheet._charts), 2 * segment_count)
+                self.assertEqual(summary['chartCount'], len(sheet._charts))
+                self.assertEqual(summary['points'], len(dates))
+                self.assertEqual(rate_report.template_rate_chart_count(report), 2)
+                totals.append(dimensions(sheet._charts[0]))
+                self.assertTrue(all(left.anchor.to.row < right.anchor._from.row
+                                    for left, right in zip(sheet._charts, sheet._charts[1:])))
+                if len(dates) <= 3:
+                    chart = sheet._charts[0]
+                    self.assertEqual(chart.x_axis.majorUnit, 1)
+                    self.assertEqual(chart.series[0].cat.numRef.numCache.ptCount, len(dates))
+                    continue
+                if len(dates) > 14:
+                    positions = {chart.anchor._from.row for chart in sheet._charts}
+                    self.assertTrue(sheet.row_breaks.brk)
+                    self.assertTrue(all(edge.man and edge.id in positions for edge in sheet.row_breaks.brk))
+                    self.assertFalse(sheet.sheet_properties.pageSetUpPr.fitToPage)
+                labels = [f'{d.month}/{d.day}' for d in dates]
+                self.assertEqual(sheet['B1'].number_format, rate_report.GROUPED_SHORT_DATE_FORMAT)
+                for position in range(0, len(sheet._charts), segment_count):
+                    actual = []
+                    for chart in sheet._charts[position:position + segment_count]:
+                        self.assertEqual(chart.x_axis.tickLblSkip, 1)
+                        values = [point.v for point in chart.series[0].cat.strRef.strCache.pt]
+                        self.assertLessEqual(len(values), 14)
+                        self.assertEqual(chart.series[0].val.numRef.numCache.ptCount, len(values))
+                        actual.extend(values)
+                    self.assertEqual(actual, labels)
+        self.assertGreaterEqual(totals[1][0], totals[0][0])
+        self.assertGreater(totals[1][1], totals[0][1])
+        self.assertGreater(totals[2][0], totals[1][0])
+        self.assertGreater(totals[2][1], totals[1][1])
+        self.assertEqual(totals[3], totals[2])
+
+    def test_grouped_compact_styles_wrap_long_labels_and_keep_tiny_positive_rates_visible(self):
+        reason = '装管工站连接器外壳' * 5 + ' / LX-480A'
+        start = date(2026, 11, 9)
+        days = [{'date': (start + timedelta(days=i)).isoformat(), 'quantity': count,
+                 'production': production, 'rates': {reason: count}}
+                for i, (count, production) in enumerate(zip((1, 0, 3, 1), (2000000, 2000000, None, 1000000), strict=True))]
+        payload, _ = rate_report.append_template_rate(workbook(), {
+            'layout': 'groupedDaily', 'sections': [
+                {'id': 'overall', 'label': '总', 'rules': [{'label': reason}], 'days': days},
+            ],
+        })
+        book = load_workbook(BytesIO(payload), data_only=True)
+        self.addCleanup(book.close)
+        sheet = book['不良率']
+        self.assertEqual(sheet['A5'].value, reason)
+        self.assertTrue(sheet['A5'].alignment.wrap_text)
+        self.assertGreater(sheet.row_dimensions[5].height, 30)
+        self.assertEqual([sheet.cell(4, i).value for i in range(2, 6)], [0.0000005, 0, None, 0.000001])
+        self.assertEqual(sheet['B4'].number_format, '[>=0.00005]0.00%;[>0]0.00000%;0.00%')
+        chart = sheet._charts[0]
+        self.assertEqual(chart.series[0].dLbls.numFmt, sheet['B4'].number_format)
+        self.assertEqual(chart.y_axis.numFmt.formatCode, '0.00000%')
+
     def test_daily_sheet_preserves_missing_values_and_uses_dynamic_formula_and_native_chart(self):
         payload, summary = rate_report.append_template_rate(workbook(), {
             'days': [

@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from hashlib import sha256
+from io import BytesIO
 import os
 from pathlib import Path
 import sys
@@ -13,7 +14,7 @@ import openpyxl
 from openpyxl.utils.cell import range_boundaries, range_to_tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'desktop'))
-from lab_engine import original_report as report, reason_column_report
+from lab_engine import builtin_daily_layout, daily_report_builder, original_report as report, reason_column_report
 
 
 NS = {'a': report.A, 'c': report.C, 'x': report.X, 'xdr': report.D}
@@ -157,6 +158,69 @@ class RectanglePageCapacityTests(unittest.TestCase):
             self.assertTrue(any(len(entries) == 1 and entries[0][0] == wide for entries in rows.values()))
         self.assertTrue(any(len(entries) == 1 and entries[0][0] == 4 for entries in rows.values()))
         self.check_layout_print_bounds(layout)
+
+class DetailBorderTests(unittest.TestCase):
+    def test_common_process_reason_sheet_shows_each_owners_total_without_charting_it(self):
+        source = {'columns': [{'id': title, 'label': title} for title in report.HEADERS]}
+        presets = daily_report_builder.with_five_process_preset({'fiveProcessPreset': True})
+        normal, missing = 'CN_MMC_纤缩', 'CN_MPO_无纤'
+        rows = []
+        for index, (owner, reason, quantity) in enumerate((
+                ('员工甲', normal, 3), ('员工甲', missing, 2),
+                ('员工乙', missing, 1), ('员工丙', normal, 2))):
+            rows.append({'id': f'记录{index}', 'values': {
+                '容器号': f'容器{index}', '判定时间': '2026-11-26 14:00:00',
+                '责任工序': 'CN-MPO-装管', '判定原因': reason, '责任人': owner, '数量': quantity,
+            }})
+        with TemporaryDirectory(dir=os.environ.get('PLATFORM_TEST_ROOT')) as root:
+            output = Path(root) / '内置日报.xlsx'
+            report.export(None, output, source, rows, chart_layout='reason-columns',
+                          report_builder=presets['reportBuilder'])
+            book = openpyxl.load_workbook(output)
+            try:
+                sheet = book['纤缩-无纤']
+                heading = next(row[0].row for row in sheet.iter_rows(min_col=1, max_col=2)
+                               if tuple(cell.value for cell in row) == ('责任人', '不良合计'))
+                self.assertEqual(tuple(cell.value for cell in sheet[heading][:4]),
+                                 ('责任人', '不良合计', normal, missing))
+                self.assertEqual(list(sheet.iter_rows(min_row=heading + 1, max_row=heading + 3,
+                                                     max_col=4, values_only=True)),
+                                 [('员工甲', 5, 3, 2), ('员工丙', 2, 2, None), ('员工乙', 1, None, 1)])
+                chart, = sheet._charts
+                self.assertEqual([series.title.strRef.f for series in chart.series],
+                                 [f"'{sheet.title}'!${column}${heading}" for column in 'CD'])
+                self.assertEqual([series.val.numRef.f for series in chart.series],
+                                 [f"'{sheet.title}'!${column}${heading + 1}:${column}${heading + 3}" for column in 'CD'])
+            finally:
+                book.close()
+
+    def test_built_in_report_outlines_header_detail_and_empty_cells(self):
+        time = '2026-11-10 08:00:00'
+        record = {'容器号': '0001', '数量': 0, '判定时间': time, '判定原因': 'CN_MPO_装管反'}
+        rows = [[*(record.get(header) for header in report.HEADERS), '2026-11-10', None]]
+        summary = [('装管', 'CN_MPO_装管反', 0, 1)]
+        with ZipFile(builtin_daily_layout.workbook()) as archive:
+            template = reason_column_report.reference_template(archive, None, report.template_sheet_parts(archive))
+            payload, *_ = reason_column_report.build(
+                archive, template, rows, extra_headers=('判定业务日', '附加信息'), decision_summary=summary)
+        book = openpyxl.load_workbook(BytesIO(payload))
+        self.addCleanup(book.close)
+        for name in ('总表', '装管反', '判定原因汇总'):
+            with self.subTest(sheet=name):
+                sheet = book[name]
+                for row in sheet[sheet.auto_filter.ref]:
+                    for cell in row:
+                        border = cell.border
+                        self.assertEqual({edge.style for edge in (border.left, border.right, border.top, border.bottom)},
+                                         {'thin'}, cell.coordinate)
+                self.assertTrue(sheet['A1'].font.bold)
+                self.assertEqual(sheet['A1'].fill.fgColor.rgb[-6:], '173656')
+        self.assertEqual(book['总表']['A2'].value, '0001')
+        self.assertEqual(book['总表']['B2'].value, 0)
+        self.assertEqual(book['总表']['Q2'].value, time)
+        self.assertIsNone(book['总表']['AA2'].value)
+        self.assertFalse(book['总表']['AA3'].has_style)
+
 
 @unittest.skipUnless(os.environ.get('BK_ORIGINAL_TEMPLATE'), 'Local NC template not supplied')
 class ReasonColumnReportTests(unittest.TestCase):

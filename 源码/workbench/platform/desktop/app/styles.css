@@ -52,10 +52,6 @@
   --line: #b5c9df;
   --accent: #0864b8;
 }
-:root[data-theme='glass'] .sidebar,
-:root[data-theme='glass'] .toolbar {
-  backdrop-filter: blur(18px) saturate(1.08);
-}
 :root[data-theme='contrast'] {
   color-scheme: light;
   --canvas: #fff;
@@ -104,6 +100,16 @@ select {
 }
 button {
   cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root:not([data-theme='contrast'], [data-ui-theme='contrast']) :is([data-page], .workspace-manager) {
+    transition: opacity var(--motion-panel) var(--motion-ease);
+  }
+  @starting-style {
+    :root:not([data-theme='contrast'], [data-ui-theme='contrast']) :is([data-page], .workspace-manager):not([hidden]) {
+      opacity: .9;
+    }
+  }
 }
 button:disabled {
   cursor: default;
@@ -274,7 +280,7 @@ input[type='date'] {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
   height: 100%;
-  transition: grid-template-columns 0.15s ease;
+  transition: grid-template-columns var(--motion-panel) var(--motion-ease);
 }
 .sidebar {
   background: var(--nav);

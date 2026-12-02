@@ -1,6 +1,6 @@
 {
   "name": "exception-analysis-platform-core",
-  "version": "0.21.3-dev.29",
+  "version": "0.21.3-dev.113",
   "private": true,
   "description": "BK_MPO 智能异常管理工作台：A4图表独立指标",
   "type": "commonjs",

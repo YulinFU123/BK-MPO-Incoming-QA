@@ -46,6 +46,18 @@ class ShiftTests(unittest.TestCase):
         row = store.load_rows(self.db, s)[0]
         self.assertEqual((row['date'], row['shift'], row['process'], row['quantity']), ('2026-10-16','晚班','CN-MPO-装管',2))
 
+    def test_new_import_suggests_responsibility_instead_of_report_process(self):
+        for expected, process_columns in (
+            ('责任工序', ['Workflow Step Name', '责任工序', 'Workflow Step in Charge']),
+            ('Workflow Category in Charge', ['Workflow Step Name', 'Workflow Category in Charge']),
+            (None, ['Workflow Step Name']),
+        ):
+            with self.subTest(expected=expected):
+                columns = ['日期', '不良项', *process_columns]
+                info = tabular.header_info([columns, ['2026-10-16', '装管反', *(['测试'] * len(process_columns))]])
+                labels = {column['id']: column['label'] for column in info['columns']}
+                self.assertEqual(labels.get(info['mapping'].get('process')), expected)
+
     def test_family_only_process_type_is_not_accepted_but_legacy_real_process_names_are(self):
         def selected(value):
             return tabular.header_info([['日期','不良项','Process Type in Charge'],['2026-10-16','装管反',value]])['mapping']

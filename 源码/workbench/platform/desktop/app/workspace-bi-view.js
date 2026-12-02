@@ -135,7 +135,7 @@ window.WorkspaceBIView = (() => {
       ),
       panel(
         window.BIFieldLabels.process(bi) + '不良分布',
-        G.ranking(bi.processes, {
+        bi.grouping?.reason && !bi.processes.length ? G.empty(bi.grouping.reason) : G.ranking(bi.processes, {
           unit,
           onSelect: (value) =>
             onDetails(value || '未填写' + window.BIFieldLabels.process(bi), {

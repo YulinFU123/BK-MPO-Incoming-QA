@@ -14,6 +14,7 @@ window.createModuleStateUI = ({
     studio: { scope: 'module', module: 'analysis-studio' },
     analysis: { scope: 'module', module: 'analysis' },
     home: { scope: 'module', module: 'home-workspaces-v2' },
+    homeCharts: { scope: 'module', module: 'home-chart-layouts' },
     homeSource: { scope: 'module', module: 'home-data-source' },
     homeNav: { scope: 'global', module: 'home-navigation' },
     query: { scope: 'module', module: 'query' },
@@ -23,6 +24,20 @@ window.createModuleStateUI = ({
     profiles = null,
     current = null;
   const address = () => addresses[$('memoryModule').value];
+  function updateActions() {
+    const usable = !busy && !!current;
+    const acknowledged = $('memoryConfirmReset').checked;
+    const canUsePlan = usable && profiles && !profiles.corrupt;
+    $('memoryModule').disabled = busy;
+    $('memoryClose').disabled = busy;
+    $('memoryReset').disabled = !usable || current.corrupt || !acknowledged;
+    $('memoryRestore').disabled = !usable || !$('memoryHistory').value || !acknowledged;
+    $('memoryImportBackup').disabled = !usable || !acknowledged;
+    $('memorySavePlan').disabled = !canUsePlan || !$('memoryPlanName').value.trim();
+    $('memoryApplyPlan').disabled = !canUsePlan || !$('memoryProfiles').value;
+    $('memoryReloadAll').disabled = busy || !$('memoryDiscardPending').checked;
+    for (const id of ['memoryBackup', 'memoryCheck', 'retryMemory']) $(id).disabled = busy;
+  }
   function showValues(values) {
     if (values.version === 1 && Array.isArray(values.sources) && values.report) {
       const terms = [
@@ -67,12 +82,13 @@ window.createModuleStateUI = ({
       channel: 'BI来源类型',
       dailyScope: '日报来源范围',
       employee: 'BI责任员工',
+      views: '分析方案',
       pageSize: '每页行数',
       sort: '排序方式',
     };
     const terms = {
       silver: '雾银',
-      glass: '浅色玻璃',
+      glass: '液态玻璃',
       graphite: '石墨',
       contrast: '高对比',
       rate: '不良率',
@@ -100,6 +116,13 @@ window.createModuleStateUI = ({
       const term = document.createElement('dt'),
         detail = document.createElement('dd');
       term.textContent = names[key] || key;
+      if (key === 'views' && Array.isArray(value)) {
+        detail.textContent = address().module === 'home-chart-layouts'
+          ? (value.length ? value.length + ' 个方案已自定义图表布局' : '使用默认图表布局')
+          : value.map((view) => view.name).join('、');
+        nodes.push(term, detail);
+        continue;
+      }
       detail.textContent =
         key === 'datasetId'
           ? [...$('datasetSelect').options].find((option) => option.value === value)?.textContent ||
@@ -131,6 +154,9 @@ window.createModuleStateUI = ({
   }
   async function load() {
     const a = address();
+    current = null;
+    profiles = null;
+    feedback('正在读取所选模块的配置…');
     current = await api('readModuleState', a);
     client.adopt(a, current);
     showValues(current.data);
@@ -161,9 +187,6 @@ window.createModuleStateUI = ({
       profiles = await api('moduleStateProfiles', a);
       for (const p of profiles.data.profiles) $('memoryProfiles').append(new Option(p.name, p.id));
     }
-    $('memoryReset').disabled = current.corrupt;
-    $('memorySavePlan').disabled = profiles?.corrupt === true;
-    $('memoryApplyPlan').disabled = profiles?.corrupt === true;
     feedback(
       current.warning ||
         (profiles?.corrupt
@@ -176,6 +199,7 @@ window.createModuleStateUI = ({
     if (busy) return;
     busy = true;
     $('memoryDialog').setAttribute('aria-busy', 'true');
+    updateActions();
     try {
       await client.flush();
       await work();
@@ -184,6 +208,7 @@ window.createModuleStateUI = ({
     } finally {
       busy = false;
       $('memoryDialog').removeAttribute('aria-busy');
+      updateActions();
     }
   }
   async function open() {
@@ -197,6 +222,8 @@ window.createModuleStateUI = ({
         (mode === 'records' && option.value === 'studio');
       option.disabled = option.value !== 'shell' && !isUnlocked();
     }
+    $('memoryConfirmReset').checked = false;
+    $('memoryDiscardPending').checked = false;
     $('memoryDialog').showModal();
     await run(load);
   }
@@ -213,7 +240,14 @@ window.createModuleStateUI = ({
     if (busy) e.preventDefault();
   });
   $('memoryDialog').addEventListener('close', afterClose);
-  $('memoryModule').onchange = () => run(load);
+  $('memoryModule').onchange = () => {
+    $('memoryConfirmReset').checked = false;
+    $('memoryDiscardPending').checked = false;
+    return run(load);
+  };
+  for (const id of ['memoryHistory', 'memoryProfiles', 'memoryConfirmReset', 'memoryDiscardPending'])
+    $(id).onchange = updateActions;
+  $('memoryPlanName').oninput = updateActions;
   $('memoryReset').onclick = () =>
     run(async () => {
       if (!$('memoryConfirmReset').checked) throw Error('请先勾选“确认仅重置当前模块”。');
@@ -227,6 +261,7 @@ window.createModuleStateUI = ({
     });
   $('memoryRestore').onclick = () =>
     run(async () => {
+      if (!$('memoryConfirmReset').checked) throw Error('请先确认仅恢复当前模块配置。');
       const revision = Number($('memoryHistory').value);
       if (!revision) throw Error('请选择历史版本。');
       const a = address(),
@@ -237,6 +272,7 @@ window.createModuleStateUI = ({
         });
       client.adopt(a, row);
       await apply(a, row.data);
+      $('memoryConfirmReset').checked = false;
       await load();
       feedback('已从历史配置恢复，新版本已保存。');
     });
@@ -306,7 +342,8 @@ window.createModuleStateUI = ({
       return;
     }
     busy = true;
-    $('memoryClose').disabled = true;
+    $('memoryDialog').setAttribute('aria-busy', 'true');
+    updateActions();
     try {
       await client.rereadAll();
       await reload();
@@ -317,7 +354,8 @@ window.createModuleStateUI = ({
       feedback(error.message, true);
     } finally {
       busy = false;
-      $('memoryClose').disabled = false;
+      $('memoryDialog').removeAttribute('aria-busy');
+      updateActions();
     }
   };
   return {
@@ -332,6 +370,9 @@ window.createModuleStateUI = ({
       $('memoryRevision').textContent = '';
       current = null;
       profiles = null;
+      $('memoryConfirmReset').checked = false;
+      $('memoryDiscardPending').checked = false;
+      updateActions();
     },
   };
 };

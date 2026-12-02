@@ -25,9 +25,7 @@
     $(id).dispatchEvent(new Event('change', { bubbles: true }));
     await pause();
   };
-  const qr = () => $('labelDesignCanvas').querySelector('[data-element-id="qr"] rect');
-  const box = () =>
-    Object.fromEntries(['x', 'y', 'width', 'height'].map((k) => [k, Number(qr().getAttribute(k))]));
+  const box = () => $('labelDesignCanvas').querySelector('[data-element-id="qr"] path').getBBox();
   const groupRects = () =>
     [...$('labelCanvas').querySelectorAll('[data-label-code]')].map((g) => g.querySelector('rect'));
   const check = async (name, work) => {

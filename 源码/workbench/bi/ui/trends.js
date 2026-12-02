@@ -25,9 +25,18 @@ async function loadTrend() {
 function searchChoices(options, selected, cb, placeholder='搜索或输入名称') {
   const root=h('div',{class:'multi-select'}), list=h('div',{class:'multi-options'}), summary=h('span',{class:'hint'});
   const names=uniq([...options.map(v=>typeof v==='string'?v:v.v),...selected]).sort((a,b)=>a.localeCompare(b,'zh-CN'));
-  let query='';const taglist=h('div',{class:'chips'});const custom=h('input',{type:'text',placeholder:'完整名称，回车添加'});custom.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();splitv(custom.value).forEach(n=>{if(!selected.includes(n))selected.push(n);if(!names.includes(n))names.push(n);});custom.value='';cb();draw();}};
+  let query='';const taglist=h('div',{class:'chips'});const custom=h('input',{type:'text',placeholder:'完整名称，回车添加'});custom.onkeydown=e=>{if(!e.isComposing && e.keyCode!==229 && e.key==='Enter'){e.preventDefault();splitv(custom.value).forEach(n=>{if(!selected.includes(n))selected.push(n);if(!names.includes(n))names.push(n);});custom.value='';cb();draw();}};
   const draw=()=>{
-    list.replaceChildren();taglist.replaceChildren(...selected.map(n=>h('span',{class:'tag'},n,h('b',{onclick:()=>{selected.splice(selected.indexOf(n),1);cb();draw();}},'×'))));const matching=names.filter(n=>n.toLowerCase().includes(query.toLowerCase()));
+    list.replaceChildren();
+    taglist.replaceChildren(...selected.map((name,index) => h('span',{class:'tag'},name,h('button',{
+      type:'button', class:'tag-remove', title:'移除 '+name, 'aria-label':'移除 '+name,
+      onclick:() => {
+        selected.splice(index,1); cb(); draw();
+        const remaining=taglist.querySelectorAll('.tag-remove');
+        (remaining[Math.min(index,remaining.length-1)] || custom).focus();
+      }
+    },'×'))));
+    const matching=names.filter(n=>n.toLowerCase().includes(query.toLowerCase()));
     summary.textContent=selected.length?`已选 ${selected.length} 项`:'不限';
     matching.slice(0,160).forEach(name=>list.append(h('label',{class:'multi-option'},h('input',{type:'checkbox',checked:selected.includes(name),onchange:e=>{ if(e.target.checked)selected.push(name);else selected.splice(selected.indexOf(name),1);cb();draw(); }}),h('span',{},name||'（空白）'))));
     if(!matching.length)list.append(h('div',{class:'hint'},'无匹配项，可在下方输入完整名称'));

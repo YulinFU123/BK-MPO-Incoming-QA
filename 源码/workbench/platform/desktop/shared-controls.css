@@ -1,5 +1,8 @@
 /* One choice surface for the shell, preserved record UI and preserved BI UI. */
 :root {
+  --motion-control: 145ms;
+  --motion-panel: 190ms;
+  --motion-ease: cubic-bezier(0.2, 0.72, 0.25, 1);
   --choice-field: #fbfcfd;
   --choice-layer: #f7f9fcf5;
   --choice-ink: #142333;
@@ -15,6 +18,50 @@
   --choice-font:
     -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'Segoe UI',
     sans-serif;
+}
+
+/* Native controls keep their click, keyboard and focus behavior. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :where(:root:not([data-theme='contrast'], [data-fusion-theme='contrast'], [data-ui-theme='contrast'])) {
+    :where(button, summary) {
+      transition:
+        background-color var(--motion-control) var(--motion-ease),
+        border-color var(--motion-control) var(--motion-ease),
+        color var(--motion-control) var(--motion-ease),
+        box-shadow var(--motion-control) var(--motion-ease),
+        opacity var(--motion-opacity, var(--motion-control)) var(--motion-ease),
+        filter var(--motion-control) var(--motion-ease);
+    }
+    :where(button:enabled, summary):not([aria-disabled='true']):active {
+      filter: brightness(.95);
+      transition-duration: 75ms;
+    }
+    dialog[open] {
+      animation: ui-dialog-open var(--motion-panel) var(--motion-ease);
+    }
+    dialog[open]::backdrop {
+      animation: ui-content-reveal var(--motion-panel) ease-out;
+    }
+    @supports selector(details::details-content) {
+      #analysisStudioRoot details::details-content {
+        opacity: 0;
+        transition: opacity var(--motion-control) var(--motion-ease);
+      }
+      #analysisStudioRoot details[open]::details-content {
+        opacity: 1;
+      }
+    }
+  }
+}
+
+@keyframes ui-dialog-open {
+  from { opacity: .5; translate: 0 5px; }
+  to { opacity: 1; translate: none; }
+}
+
+@keyframes ui-content-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 :root[data-font='large'] {
   --choice-menu-size: 15px;
@@ -40,7 +87,10 @@
   --choice-soft: #dfecfa;
 }
 :root[data-theme='contrast'],
-:root[data-fusion-theme='contrast'] {
+:root[data-fusion-theme='contrast'],
+:root[data-ui-theme='contrast'] {
+  --motion-control: 0ms;
+  --motion-panel: 0ms;
   --choice-field: #fff;
   --choice-layer: #fff;
   --choice-ink: #101820;

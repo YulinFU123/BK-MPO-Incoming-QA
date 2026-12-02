@@ -21,6 +21,7 @@
     <script src="../selection-controls.js" defer></script>
     <script src="../field-controls.js" defer></script>
     <script src="../chart-surface.js" defer></script>
+    <script src="chart-layout.js" defer></script>
     <script src="../insight-summary.js" defer></script>
     <script src="quality-ui.js" defer></script>
     <script src="../../vendor/qrcode/index.js" defer></script>
@@ -59,47 +60,63 @@
     <script src="home-graphics.js" defer></script>
     <script src="bi-field-labels.js" defer></script>
     <script src="../../domain/bi-workflow.js" defer></script>
+    <script src="period-switch.js" defer></script>
     <script src="home-studio.js" defer></script>
     <link rel="stylesheet" href="workspace-manager.css" />
     <script src="workspace-bi-view.js" defer></script>
     <script src="workspace-manager.js" defer></script>
     <link rel="stylesheet" href="../theme-surfaces.css" />
+    <link rel="stylesheet" href="home-dashboard.css" />
     <link rel="stylesheet" href="../bi-workflow.css" />
     <script src="../theme-contract.js" defer></script>
     <script src="../theme-runtime.js" defer></script>
     <link rel="stylesheet" href="analysis-studio.css" />
+    <link rel="stylesheet" href="employee-analysis.css" />
+    <link rel="stylesheet" href="daily-report-builder.css" />
+    <link rel="stylesheet" href="period-switch.css" />
     <script src="../../domain/analysis-studio.js" defer></script>
     <script src="../../domain/analysis-calendar.js" defer></script>
     <script src="../../domain/analysis-panels.js" defer></script>
     <script src="../../domain/a4-report.js" defer></script>
     <script src="analysis-source-ui.js" defer></script>
     <script src="analysis-panels-ui.js" defer></script>
+    <script src="daily-report-builder-ui.js" defer></script>
     <script src="daily-report-ui.js" defer></script>
+    <script src="employee-analysis-ui.js" defer></script>
+    <script src="history-comparison-ui.js" defer></script>
+    <script src="background-reports-ui.js" defer></script>
+    <script src="desktop-background-ui.js" defer></script>
     <script src="analysis-studio-ui.js" defer></script>
+    <link rel="stylesheet" href="toolbar.css" />
+    <link rel="stylesheet" href="sidebar.css" />
+    <link rel="stylesheet" href="chart-layout.css" />
     <script src="renderer.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">跳到工作区</a>
     <div class="app-shell">
-      <aside class="sidebar" aria-label="主导航">
+      <aside class="sidebar" id="appSidebar" aria-label="主导航">
         <div class="sidebar-identity">
           <img src="assets/brand-mark.svg" alt="BK_MPO工作台标志" width="28" height="28" />
           <span class="identity-copy"
             ><strong>BK_MPO</strong><small>智能异常管理工作台</small></span
           >
         </div>
+        <button type="button" id="closeSidebar" class="sidebar-close icon-button" aria-label="关闭侧栏" title="关闭侧栏">
+          <span data-icon="sidebar-close"></span>
+        </button>
         <div class="workspace-state">
           <span class="status-dot"></span><span id="workspaceLabel">尚未打开工作区</span>
         </div>
-        <button type="button" id="openFunctions" class="function-search-trigger" disabled>
-          <span>查找功能</span><small>Ctrl K</small>
+        <button type="button" id="openFunctions" class="function-search-trigger" aria-label="查找功能" title="查找功能（Ctrl K）" disabled>
+          <span data-icon="sidebar-search"></span><span class="sidebar-search-label">查找功能</span><small>Ctrl K</small>
         </button>
         <nav class="nav-list" id="primaryNavigation" aria-label="按工作流程导航"></nav>
         <div class="sidebar-bottom">
           <label class="theme-label" for="themeSelect">界面风格</label>
           <select id="themeSelect" aria-label="界面风格">
             <option value="silver">雾银</option>
-            <option value="glass">浅色玻璃</option>
+            <option value="glass">液态玻璃</option>
             <option value="graphite">石墨</option>
             <option value="contrast">高对比</option>
           </select>
@@ -108,6 +125,7 @@
           </div>
         </div>
       </aside>
+      <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true" hidden></div>
       <div class="main-shell">
         <header class="toolbar">
           <div class="toolbar-leading">
@@ -116,18 +134,27 @@
               class="icon-button"
               id="toggleSidebar"
               aria-label="收起侧栏"
-              title="显示或收起侧栏"
+              aria-controls="appSidebar"
+              aria-expanded="true"
+              title="收起侧栏"
             >
-              收起侧栏</button
-            ><span id="viewTitle" hidden></span
-            ><span id="modeBadge" class="mode-badge" hidden>示例数据</span>
+              <span data-icon="sidebar"></span><span id="sidebarToggleText">收起侧栏</span></button
+            ><span id="viewTitle" hidden></span>
+            <nav id="dashboardPath" class="dashboard-path" aria-label="当前位置" hidden></nav>
+            <span id="modeBadge" class="mode-badge" hidden>示例数据</span>
           </div>
           <div class="toolbar-actions">
             <button type="button" id="toolbarImport" class="button primary" disabled>
               常用操作</button
             ><button type="button" id="toolbarSecondary" class="button secondary" hidden disabled>
               相关功能</button
-            ><button type="button" id="lockButton" class="button quiet" disabled>锁定</button>
+            >
+            <details id="toolbarUtilities" class="toolbar-utilities">
+              <summary>更多</summary>
+              <div id="toolbarUtilitiesMenu" class="toolbar-utilities-menu">
+                <button type="button" id="lockButton" class="button quiet" disabled>锁定</button>
+              </div>
+            </details>
           </div>
         </header>
         <div class="busy-line" id="busyLine" hidden></div>
@@ -301,10 +328,7 @@
               <div class="workflow-intro">
                 <p>按要回答的问题选择分析入口。记录条数、检验数量和BI历史分别核对。</p>
               </div>
-              <div class="directory-layout">
-                <div id="analysisMain" class="directory-column"></div>
-                <div id="analysisAside" class="directory-column"></div>
-              </div>
+              <div id="analysisMain" class="directory-column"></div>
             </section>
             <section class="directory-page" data-page="data-center" aria-label="数据管理" hidden>
               <div class="workflow-intro">
@@ -506,13 +530,12 @@
             >
               <div class="label-studio-head">
                 <div>
-                  <h2>二维码标签</h2>
-                  <p>先设计一张，再按编号套用到整批标签。</p>
+                  <h2>夹具标签制作与排版</h2>
                 </div>
                 <div class="label-head-actions">
-                  <button id="labelOpenMemory" type="button" class="button quiet">记忆与方案</button
+                  <button id="labelOpenMemory" type="button" class="button quiet">模板与记忆</button
                   ><button id="labelPickWorkbook" type="button" class="button secondary">
-                    读取Excel标签数据
+                    读取 Excel
                   </button>
                 </div>
               </div>
@@ -524,6 +547,7 @@
                     role="tab"
                     aria-controls="labelDesignView"
                     aria-selected="true"
+                    tabindex="0"
                   >
                     设计单张</button
                   ><button
@@ -532,91 +556,13 @@
                     role="tab"
                     aria-controls="labelBatchView"
                     aria-selected="false"
+                    tabindex="-1"
                   >
                     批量排版
                   </button>
                 </div>
-                <div class="label-export">
-                  <button type="button" class="button primary" data-label-export="xlsx" disabled>
-                    导出Excel</button
-                  ><button type="button" class="button secondary" data-label-export="pdf" disabled>
-                    导出PDF</button
-                  ><button type="button" class="button secondary" data-label-export="png" disabled>
-                    导出二维码PNG</button
-                  ><button
-                    type="button"
-                    class="button secondary"
-                    data-label-export="print"
-                    disabled
-                  >
-                    打印标签
-                  </button>
-                </div>
               </div>
-              <div class="label-content-switches">
-                <label class="label-check"
-                  ><input id="labelShowCode" type="checkbox" checked />编号文字</label
-                ><label class="label-check"
-                  ><input id="labelShowName" type="checkbox" checked />名称</label
-                ><label class="label-check"
-                  ><input id="labelShowSpec" type="checkbox" checked />规格</label
-                ><label class="label-check"
-                  ><input id="labelSignatures" type="checkbox" checked />审核栏</label
-                ><label class="label-check"
-                  ><input id="labelBorder" type="checkbox" checked />外框</label
-                ><span id="labelSummary" class="label-summary">载入编号后可批量导出。</span>
-              </div>
-              <details class="label-fit-tools">
-                <summary>尺寸自动适配（先预览，再应用）</summary>
-                <div class="label-fit-fields">
-                  <button id="labelFitFixture" type="button" class="button secondary">
-                    夹具 50×50mm
-                  </button>
-                  <button id="labelFitStripper" type="button" class="button secondary">
-                    热剥钳 62×20mm
-                  </button>
-                  <label
-                    >目标宽（mm）<input
-                      id="labelFitWidth"
-                      type="number"
-                      min="8"
-                      max="1000"
-                      step=".1"
-                      value="50"
-                  /></label>
-                  <label
-                    >目标高（mm）<input
-                      id="labelFitHeight"
-                      type="number"
-                      min="8"
-                      max="1000"
-                      step=".1"
-                      value="50"
-                  /></label>
-                  <label
-                    >适配方式<select id="labelFitMode">
-                      <option value="scale">保留版式缩放</option>
-                      <option value="reflow">按内容重新排版</option>
-                    </select></label
-                  >
-                </div>
-                <label class="label-check"
-                  ><input
-                    id="labelFitConfirm"
-                    type="checkbox"
-                  />如当前是自定义模板，确认用自动布局替换原位置和固定装饰（可撤销）</label
-                >
-                <div class="label-sub-actions">
-                  <button id="labelFitTest" type="button" class="button secondary">预览适配</button
-                  ><button id="labelFitApply" type="button" class="button primary" disabled>
-                    应用适配
-                  </button>
-                </div>
-                <p id="labelFitStatus" class="label-caption" role="status">
-                  保留现有显示项；无编号时使用设计示例，不加入批量数据。
-                </p>
-                <div id="labelFitPreview" class="label-fit-preview"></div>
-              </details>
+              <p id="labelMessage" class="label-message" role="status"></p>
               <section
                 id="labelDesignView"
                 role="tabpanel"
@@ -625,44 +571,32 @@
               >
                 <div class="label-design-main">
                   <div class="label-designer-tools">
-                    <div class="design-clipboard-tools" role="group" aria-label="剪贴板">
-                      <button id="designCopy" type="button" class="button secondary" title="Ctrl+C">
-                        复制
-                      </button>
-                      <button id="designCut" type="button" class="button secondary" title="Ctrl+X">
-                        剪切
-                      </button>
-                      <button
-                        id="designPaste"
-                        type="button"
-                        class="button secondary"
-                        title="Ctrl+V"
-                        disabled
-                      >
-                        粘贴
-                      </button>
-                      <button
-                        id="designDuplicate"
-                        type="button"
-                        class="button secondary"
-                        title="Ctrl+D；Ctrl+右键拖动"
-                      >
-                        创建副本
-                      </button>
+                    <div class="label-tool-group" role="group" aria-label="插入">
+                      <button id="designAddText" type="button" class="button secondary">添加文字</button>
+                      <button id="designAddLine" type="button" class="button secondary">添加横线</button>
+                      <button id="designAddBarcode" type="button" class="button secondary">添加条形码</button>
                     </div>
-                    <button id="designAddText" type="button" class="button secondary">
-                      添加文字</button
-                    ><button id="designAddLine" type="button" class="button secondary">
-                      添加横线</button
-                    ><button id="designAddBarcode" type="button" class="button secondary">
-                      添加条形码</button
-                    ><button id="designDelete" type="button" class="button quiet" disabled>
-                      删除所选</button
-                    ><button id="designUndo" type="button" class="button quiet" disabled>
-                      撤销</button
-                    ><button id="designRedo" type="button" class="button quiet" disabled>
-                      重做</button
-                    ><button id="designReset" type="button" class="button quiet">恢复自动</button>
+                    <div class="label-tool-group" role="group" aria-label="修改">
+                      <button id="designUndo" type="button" class="button quiet" title="Ctrl+Z" disabled>
+                        撤销</button
+                      ><button id="designRedo" type="button" class="button quiet" title="Ctrl+Y" disabled>
+                        重做</button
+                      ><button id="designDelete" type="button" class="button quiet" title="Delete" disabled>
+                        删除所选</button>
+                    </div>
+                    <details class="label-tool-disclosure">
+                      <summary>剪贴板</summary>
+                      <div class="label-tool-group" role="group" aria-label="剪贴板">
+                        <button id="designCopy" type="button" class="button secondary" title="Ctrl+C">
+                          复制</button
+                        ><button id="designCut" type="button" class="button secondary" title="Ctrl+X">
+                          剪切</button
+                        ><button id="designPaste" type="button" class="button secondary" title="Ctrl+V" disabled>
+                          粘贴</button
+                        ><button id="designDuplicate" type="button" class="button secondary" title="Ctrl+D；Ctrl+右键拖动">
+                          创建副本</button>
+                      </div>
+                    </details>
                   </div>
                   <div class="label-design-stage" id="labelDesignStage">
                     <div class="label-ruler label-ruler-h" id="labelRulerH" aria-hidden="true"></div>
@@ -673,97 +607,111 @@
                       tabindex="0"
                       role="group"
                       aria-label="单张标签设计区"
+                      aria-describedby="labelTransparencyNote"
                     ></div>
                   </div>
                   <div class="label-designer-bottom">
-                    <span id="labelDesignDimensions">50 × 50 mm</span
-                    ><label class="label-check"
-                      >吸附<select id="designSnap" aria-label="吸附精度">
-                        <option value="off">关</option>
-                        <option value="0.1">0.1mm</option>
-                        <option value="0.5" selected>0.5mm</option>
-                        <option value="1">1mm</option>
-                      </select></label
-                    >
+                    <span id="labelDesignDimensions">50 × 50 mm</span>
+                    <span id="labelTransparencyNote" class="label-transparency-note">方格表示透明区域</span>
                     <div class="label-zoom-controls" role="group" aria-label="画布缩放">
-                      <button id="labelZoomOut" type="button" class="button quiet" title="缩小">
-                        −</button
-                      ><button id="labelZoomFit" type="button" class="button quiet" title="适合窗口">
-                        适合</button
-                      ><span id="labelZoomValue" class="label-zoom-value">100%</span
-                      ><button id="labelZoom100" type="button" class="button quiet" title="实际大小">
-                        100%</button
-                      ><button id="labelZoomIn" type="button" class="button quiet" title="放大">
-                        +</button>
+                      <button id="labelZoomOut" type="button" class="button quiet" aria-label="缩小画布">−</button>
+                      <span id="labelZoomValue" class="label-zoom-value">100%</span>
+                      <button id="labelZoomIn" type="button" class="button quiet" aria-label="放大画布">+</button>
+                      <button id="labelZoomFit" type="button" class="button quiet" title="适合窗口">适合</button>
+                      <button id="labelZoom100" type="button" class="button quiet" title="实际大小">原大</button>
                     </div>
-                    <button
-                      id="labelToggleMeasures"
-                      type="button"
-                      class="button quiet"
-                      title="显示/隐藏尺寸与间距标注"
-                    >
-                      尺寸标注</button
-                    ><button
-                      id="labelToggleOutline"
-                      type="button"
-                      class="button quiet"
-                      title="显示/隐藏选中框与四角标记（不影响点选和拖动）"
-                    >
-                      选中框</button
-                    ><button
-                      id="labelClearGuides"
-                      type="button"
-                      class="button quiet"
-                      title="清除所有辅助参考线"
-                      hidden
-                    >
-                      清除参考线</button
-                    >
-                    <div>
+                    <div class="label-design-records" aria-label="设计预览记录">
                       <button id="designPrevious" type="button" class="button quiet" disabled>
                         上一条</button
                       ><span id="designRecordCount">设计用示例</span
                       ><button id="designNext" type="button" class="button quiet" disabled>
-                        下一条
-                      </button>
+                        下一条</button>
                     </div>
+                    <details class="label-tool-disclosure label-view-tools">
+                      <summary>画布选项</summary>
+                      <div class="label-tool-group" aria-label="画布选项">
+                        <label class="label-check">
+                          吸附<select id="designSnap" aria-label="吸附精度">
+                            <option value="off">关</option>
+                            <option value="0.1">0.1mm</option>
+                            <option value="0.5" selected>0.5mm</option>
+                            <option value="1">1mm</option>
+                          </select>
+                        </label>
+                        <button id="labelToggleMeasures" type="button" class="button quiet" title="显示尺寸与间距标注">
+                          尺寸标注</button
+                        ><button id="labelToggleOutline" type="button" class="button quiet" title="显示选中框与四角标记">
+                          选中框</button
+                        ><button id="labelClearGuides" type="button" class="button quiet" title="清除所有辅助参考线" hidden>
+                          清除参考线</button>
+                      </div>
+                    </details>
                   </div>
-                  <p class="label-caption" id="labelDesignHint">
-                    ① 右侧定尺寸 → ② 点选对象拖拽/改数值 → ③ 切「批量排版」套编号。方向键微调 0.1mm、Shift+方向键 1mm；Ctrl/Shift 多选，双击文字编辑；Ctrl+滚轮缩放，空格/中键拖动平移；Shift+拖角点等比例缩放；从标尺按住拖动拉出参考线，单击参考线删除。
+                  <p class="label-caption" id="labelDesignHint" role="status">
+                    点击选中对象，拖动或在右侧输入尺寸。
                   </p>
+                  <details class="label-shortcuts">
+                    <summary>键盘与拖动</summary>
+                    <ul>
+                      <li>方向键微调 0.1 mm，按住 Shift 微调 1 mm。</li>
+                      <li>按住 Ctrl 或 Shift 可多选，拖动空白处可框选。</li>
+                      <li>单击文字直接编辑，Shift 加拖动角点可等比缩放。</li>
+                      <li>Ctrl 加滚轮缩放，空格加拖动可平移画布。</li>
+                      <li>从标尺拖出参考线，单击参考线可删除。</li>
+                    </ul>
+                  </details>
                 </div>
-                <aside class="label-parameters label-design-properties" aria-label="所选元素属性">
+                <aside class="label-parameters label-design-properties" aria-label="标签属性">
                   <div class="label-fields">
                     <label for="labelWidth"
-                      >标签宽（mm）<input
-                        id="labelWidth"
-                        type="number"
-                        min="8"
-                        max="1000"
-                        step=".1"
-                        value="50" /></label
-                    ><label for="labelHeight"
-                      >标签高（mm）<input
-                        id="labelHeight"
-                        type="number"
-                        min="8"
-                        max="1000"
-                        step=".1"
-                        value="50"
+                      >标签宽（mm）<input id="labelWidth" type="number" min="8" max="1000" step=".1" value="50"
+                    /></label>
+                    <label for="labelHeight"
+                      >标签高（mm）<input id="labelHeight" type="number" min="8" max="1000" step=".1" value="50"
                     /></label>
                   </div>
-                  <label for="designMode"
-                    >模板方式<select id="designMode">
-                      <option value="auto">自动适配</option>
-                      <option value="custom">自定义模板</option>
-                    </select></label
-                  ><label for="designElement"
+                  <label for="designMode">版式模式<select id="designMode">
+                    <option value="auto">自动适配</option>
+                    <option value="custom">自定义模板</option>
+                  </select></label>
+                  <details class="label-fit-tools">
+                    <summary>尺寸自动适配</summary>
+                    <div class="label-fit-fields">
+                      <button id="labelFitFixture" type="button" class="button secondary">夹具 50×50mm</button>
+                      <button id="labelFitStripper" type="button" class="button secondary">热剥钳 62×20mm</button>
+                      <label>目标宽（mm）<input id="labelFitWidth" type="number" min="8" max="1000" step=".1" value="50" /></label>
+                      <label>目标高（mm）<input id="labelFitHeight" type="number" min="8" max="1000" step=".1" value="50" /></label>
+                      <label>适配方式<select id="labelFitMode">
+                        <option value="scale">保留版式缩放</option>
+                        <option value="reflow">按内容重新排版</option>
+                      </select></label>
+                    </div>
+                    <label class="label-check">
+                      <input id="labelFitConfirm" type="checkbox" />允许重新排版替换自定义版式（可撤销）
+                    </label>
+                    <div class="label-sub-actions">
+                      <button id="labelFitTest" type="button" class="button secondary">预览适配</button>
+                      <button id="labelFitApply" type="button" class="button primary" disabled>应用适配</button>
+                    </div>
+                    <p id="labelFitStatus" class="label-caption" role="status">
+                      先预览尺寸，再应用适配。
+                    </p>
+                    <div id="labelFitPreview" class="label-fit-preview"></div>
+                  </details>
+                  <label for="designElement"
                     >当前对象<select id="designElement">
                       <option value="border">外框</option>
                     </select></label
                   >
-                  <section id="designBorderPanel">
-                    <h3>外框</h3>
+                  <details id="designBorderPanel">
+                    <summary>标签内容与外框</summary>
+                    <div class="label-content-switches">
+                      <label class="label-check"><input id="labelShowCode" type="checkbox" checked />编号文字</label>
+                      <label class="label-check"><input id="labelShowName" type="checkbox" checked />名称</label>
+                      <label class="label-check"><input id="labelShowSpec" type="checkbox" checked />规格</label>
+                      <label class="label-check"><input id="labelSignatures" type="checkbox" checked />审核栏</label>
+                      <label class="label-check"><input id="labelBorder" type="checkbox" checked />外框</label>
+                    </div>
                     <div class="label-fields">
                       <label for="designBorderWidth"
                         >线宽（mm，0=无边框）<input
@@ -800,7 +748,7 @@
                         >边框颜色<input id="designBorderColor" type="color" value="#444444"
                       /></label>
                     </div>
-                  </section>
+                  </details>
 
                   <section id="designElementPanel" hidden>
                     <h3 id="designElementTitle">所选元素</h3>
@@ -904,9 +852,6 @@
                           >文字颜色<input type="color" id="designTextColor" value="#111111"
                         /></label>
                       </div>
-                      <label class="label-check"
-                        ><input id="designBold" type="checkbox" />加粗</label
-                      >
                     </div>
                     <div id="designLinePanel" hidden>
                       <div class="label-fields">
@@ -934,7 +879,7 @@
                       aria-label="标签对象层级列表"
                     ></div>
                   </details>
-                  <details id="designArrangePanel" open>
+                  <details id="designArrangePanel">
                     <summary>对齐与组合</summary>
                     <p id="designSelectionInfo" class="label-caption">
                       点击选择；Shift多选，Ctrl+A全选。
@@ -978,7 +923,7 @@
                       ><input id="designSmartSnap" type="checkbox" checked />智能对齐参考线</label
                     >
                   </details>
-                  <details id="labelAutoControls" open>
+                  <details id="labelAutoControls">
                     <summary>自动排版设置</summary>
                     <div class="label-fields">
                       <label for="labelLayout"
@@ -1094,10 +1039,19 @@
                     <p class="label-caption">
                       模板和常用文字在本机加密记忆，与当前Windows账户绑定；不包含在.eap备份中。
                     </p>
+                    <p id="labelMemoryStatus" class="label-caption" role="status">正在读取模板记忆。</p>
                   </details>
                 </aside>
               </section>
               <section id="labelBatchView" role="tabpanel" aria-labelledby="labelViewBatch" hidden>
+                <section class="label-import-review" id="labelImportReview" hidden aria-label="核对导入工作表">
+                  <label for="labelImportSheets">要导入的工作表<select id="labelImportSheets"></select></label>
+                  <p id="labelImportNotice" role="status"></p>
+                  <div class="label-sub-actions">
+                    <button id="labelImportUse" type="button" class="button primary">导入此工作表</button>
+                    <button id="labelImportCancel" type="button" class="button quiet">取消</button>
+                  </div>
+                </section>
                 <div class="label-data-mode">
                   <label
                     >内容输入方式<select id="labelInputMode">
@@ -1117,9 +1071,9 @@
                   <div class="label-data-actions">
                     <button id="labelDataAdd" type="button" class="button secondary">
                       添加一行</button
-                    ><button id="labelDataSelectPage" type="button" class="button quiet">
-                      选择/取消本页</button
-                    ><button id="labelDataDelete" type="button" class="button quiet">
+                    ><button id="labelDataSelectPage" type="button" class="button quiet" disabled>
+                      选中本页</button
+                    ><button id="labelDataDelete" type="button" class="button quiet" disabled>
                       移除选中行</button
                     ><button id="labelDataUndo" type="button" class="button quiet" disabled>
                       撤销表格修改</button
@@ -1422,26 +1376,13 @@
                         替换为连续编号
                       </button>
                     </details>
-                    <section class="label-import-review" id="labelImportReview" hidden>
-                      <label for="labelImportSheets"
-                        >选择要使用的工作表<select id="labelImportSheets"></select
-                      ></label>
-                      <p id="labelImportNotice"></p>
-                      <div class="label-sub-actions">
-                        <button id="labelImportUse" type="button" class="button primary">
-                          使用该表编号</button
-                        ><button id="labelImportCancel" type="button" class="button quiet">
-                          取消
-                        </button>
-                      </div>
-                    </section>
                     <div class="label-sub-actions">
-                      <button id="labelUpdate" type="button" class="button secondary">
-                        立即更新预览
+                      <button id="labelUpdate" type="button" class="button quiet">
+                        更新预览
                       </button>
                     </div>
                   </div>
-                  <div>
+                  <div class="label-preview-pane">
                     <div class="label-preview">
                       <div class="label-preview-tools">
                         <div>
@@ -1452,7 +1393,20 @@
                             下一页
                           </button>
                         </div>
-                        <label><input id="labelSingle" type="checkbox" />单张放大</label>
+                        <label><input id="labelSingle" type="checkbox" disabled />单张放大</label>
+                      </div>
+                      <p id="labelSummary" class="label-summary">填写或导入编号后查看排版。</p>
+                      <div class="label-export" role="group" aria-label="批量输出">
+                        <button type="button" class="button primary" data-label-export="xlsx" disabled>
+                          导出 Excel</button
+                        ><button type="button" class="button secondary" data-label-export="pdf" disabled>
+                          导出 PDF</button
+                        ><button type="button" class="button secondary" data-label-export="png" disabled
+                          title="包含透明背景的二维码 PNG、条形码 PNG（如有）和整页 SVG">
+                          导出图码包</button
+                        ><button type="button" class="button secondary" data-label-export="print" disabled>
+                          打印标签
+                        </button>
                       </div>
                       <div class="label-canvas" id="labelCanvas"></div>
                     </div>
@@ -1462,10 +1416,6 @@
                   </div>
                 </div>
               </section>
-              <p id="labelMessage" class="label-message" role="status"></p>
-              <p class="label-caption">
-                <span id="labelMemoryStatus" role="status">打开排版页后读取记忆。</span>
-              </p>
             </section>
             <section id="importView" data-page="import" hidden aria-label="导入与核对">
               <div class="page-heading"><p>先检查工作表和列映射，再确认整批保存。</p></div>
@@ -1592,7 +1542,7 @@
         /><button type="button" class="button secondary" id="functionClose">关闭</button>
       </div>
       <div class="function-dialog-meta">
-        <span>方向键选择，回车打开，Esc返回</span><span id="functionCount"></span>
+        <span>方向键选择，回车打开，Esc 返回</span><span id="functionCount" role="status" aria-atomic="true"></span>
       </div>
       <div
         class="function-results"
@@ -1760,6 +1710,7 @@
           >查看模块<select id="memoryModule">
             <option value="studio">BI自由分析与报告</option>
             <option value="home">首页分析工作区</option>
+            <option value="homeCharts">首页图表布局</option>
             <option value="homeSource">首页数据来源</option>
             <option value="homeNav">首页导航分组</option>
             <option value="analysis">数量分析与筛选</option>
@@ -1853,6 +1804,26 @@
           ><button type="button" id="dashboardPrevious" class="button secondary">上一页</button
           ><button type="button" id="dashboardNext" class="button secondary">下一页</button>
         </div>
+      </footer>
+    </dialog>
+    <dialog id="desktopBackgroundDialog" aria-labelledby="desktopBackgroundTitle">
+      <header class="bg-head">
+        <h2 id="desktopBackgroundTitle">后台运行</h2>
+        <button type="button" class="button quiet" data-bg="close" autofocus>关闭</button>
+      </header>
+      <section class="bg-content">
+        <div class="bg-status-row"><strong>托盘图标</strong><span data-bg="tray">正在查看…</span></div>
+        <p class="bg-tray-hint"><img src="assets/logo.png" width="22" height="22" alt="" /><span>在时钟旁点 ∧ 找这个蓝色图标。想一直显示，可把图标拖到时钟旁。</span></p>
+        <button type="button" class="bg-link" data-bg="windows">Windows 任务栏设置</button>
+        <div class="bg-status-row bg-report-row"><strong>自动日报</strong><span data-bg="report">正在查看…</span></div>
+        <p data-bg="description"></p>
+        <p data-bg="message" hidden></p>
+        <button type="button" class="button secondary" data-bg="settings" hidden>配置自动日报</button>
+        <p data-bg="error" role="alert" hidden></p>
+      </section>
+      <footer class="bg-actions">
+        <button type="button" class="button quiet" data-bg="exit" title="停止后台并关闭程序">完全退出</button>
+        <button type="button" class="button primary" data-bg="park" disabled>收起到托盘</button>
       </footer>
     </dialog>
   </body>

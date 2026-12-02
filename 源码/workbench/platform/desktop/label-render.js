@@ -68,8 +68,7 @@
     );
   }
   function qrPath(modules, box) {
-    // 黑色模块铺满元素框（size 即二维码符号区），静区改由框外白底承担，
-    // 这样选中框/元素框紧贴二维码图案，与条形码「条纹铺满框」的处理一致。
+    // 黑色模块铺满二维码元素框，浅色模块和框外静区不填色。
     const unit = box.size / modules.length,
       parts = [];
     modules.forEach((line, y) =>
@@ -87,14 +86,13 @@
     const body = plan.positions
       .filter((p) => p.page === page)
       .map((p) => {
-        const modules = matrix(p.record.code);
         const text = p.text
           .map((t, ti) => {
             const tx = t.center ? t.x + t.width / 2 : t.align === 'right' ? t.x + t.width : t.x;
             const baseline =
               t.y + (t.height - (t.font * 25.4) / 72) / 2 + ((t.font * 25.4) / 72) * 0.83;
             const line = t.rule
-              ? `<g data-element-id="line-${ti}"><path d="M${number(p.x)} ${number(t.y)}h${number(p.width)}" stroke="#a2aab5" stroke-width="0.15"/></g>`
+              ? `<g data-element-id="line-${ti}"><path d="M${number(p.x)} ${number(t.y)}h${number(p.width)}" fill="none" stroke="#a2aab5" stroke-width="0.15"/></g>`
               : '';
             return (
               line +
@@ -111,19 +109,17 @@
           .filter((l) => l.strokeWidth > 0)
           .map(
             (l) =>
-              `<g data-element-id="${escape(l.id)}"><path d="M${l.x} ${l.y}h${l.width}" stroke="${l.color}" stroke-width="${l.strokeWidth}"/></g>`,
+              `<g data-element-id="${escape(l.id)}"><path d="M${l.x} ${l.y}h${l.width}" fill="none" stroke="${l.color}" stroke-width="${l.strokeWidth}"/></g>`,
           )
           .join('');
-        // 静区（4 模块）移到元素框外：白底向外扩展，保证扫码所需留白，同时框内黑色模块铺满
-        const qrQuiet = p.qr ? (p.qr.size / modules.length) * 4 : 0;
         const qrBlock = p.qr
-          ? `<g data-element-id="${escape(p.qr.elementId || 'qr')}"><rect x="${number(p.qr.x - qrQuiet)}" y="${number(p.qr.y - qrQuiet)}" width="${number(p.qr.size + 2 * qrQuiet)}" height="${number(p.qr.size + 2 * qrQuiet)}" fill="#fff"/>${qrPath(modules, p.qr)}</g>`
+          ? `<g data-element-id="${escape(p.qr.elementId || 'qr')}">${qrPath(matrix(p.record.code), p.qr)}</g>`
           : '';
         const bars = (p.barcodes || []).map((b) => barcodeSvg(b)).join('');
-        return `<g data-label-code="${escape(p.record.code)}"><title>${escape(p.record.code)}</title><defs><clipPath id="${prefix}-label-clip-${p.index}"><rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}"/></clipPath></defs><g clip-path="url(#${prefix}-label-clip-${p.index})"><rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}" fill="#fff"/>${border}${lines}${qrBlock}${bars}${text}</g></g>`;
+        return `<g data-label-code="${escape(p.record.code)}"><title>${escape(p.record.code)}</title><defs><clipPath id="${prefix}-label-clip-${p.index}"><rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}"/></clipPath></defs><g clip-path="url(#${prefix}-label-clip-${p.index})">${border}${lines}${qrBlock}${bars}${text}</g></g>`;
       })
       .join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${plan.paper.width}mm" height="${plan.paper.height}mm" viewBox="0 0 ${plan.paper.width} ${plan.paper.height}" role="img" aria-label="第${page + 1}页标签"><rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${plan.paper.width}mm" height="${plan.paper.height}mm" viewBox="0 0 ${plan.paper.width} ${plan.paper.height}" role="img" aria-label="第${page + 1}页标签">${body}</svg>`;
   }
   function barcodeSvg(box) {
     const encoded = barcode.encode(box.code),
@@ -143,7 +139,7 @@
       );
       i = end;
     }
-    return `<g data-element-id="${escape(box.id)}" data-barcode="code128" aria-label="Code 128 ${escape(box.code)}"><rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" fill="#fff"/><path d="${parts.join('')}" fill="#000" shape-rendering="crispEdges"/></g>`;
+    return `<g data-element-id="${escape(box.id)}" data-barcode="code128" aria-label="Code 128 ${escape(box.code)}"><path d="${parts.join('')}" fill="#000" shape-rendering="crispEdges"/></g>`;
   }
   function borderBox(c, p) {
     const inset = c.borderInset + c.borderWidth / 2,

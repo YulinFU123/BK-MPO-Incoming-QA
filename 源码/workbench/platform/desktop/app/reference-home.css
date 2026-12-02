@@ -920,18 +920,6 @@ body.reference-home {
 :root[data-theme='contrast'] .reference-home .dashboard-data-table :is(th, td) {
   border-color: #8090a3;
 }
-:root[data-theme='glass'] .reference-home .app-shell {
-  background: linear-gradient(135deg, #e5f1ff, #edf8ff 55%, #dfebff);
-}
-:root[data-theme='glass'] .reference-home .sidebar {
-  background: #ffffffa8;
-  backdrop-filter: blur(24px) saturate(1.12);
-}
-:root[data-theme='glass'] .reference-home .dashboard-panel {
-  background: #ffffffdf;
-  backdrop-filter: blur(12px);
-}
-
 :root[data-browser-preview='true'] .reference-home .toolbar {
   padding-right: 20px;
 }

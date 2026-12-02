@@ -6,6 +6,8 @@
     document.documentElement.dataset.browserPreview = 'true';
   const $ = (id) => document.getElementById(id);
   const icon = (name, size) => window.WorkbenchIcons.create(name, size);
+  const narrowSidebar = window.matchMedia('(max-width: 1040px)');
+  let sidebarOverlayOpen = false;
   const element = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -45,8 +47,19 @@
     originalReplaceRequired: false,
     import: { step: 1, workbook: null, preview: null, columns: [] },
   };
+  const backgroundUI = window.createDesktopBackgroundUI({
+    api,
+    beforeOpen: hideLegacy,
+    afterClose: scheduleLegacyLayout,
+    configure: () => {
+      manager.hide();
+      showView('analysis-studio', { analysisTab: 'sources', analysisQuery: { background: true } });
+    },
+  });
+  window.workbench?.onOpenBackground?.(() => backgroundUI.open());
   manager = window.createWorkspaceManager({
     api,
+    backgroundButton: backgroundUI.button,
     onGuide: () => {
       void guideUI.open('workspace-manager');
     },
@@ -83,7 +96,7 @@
       await hideLegacy();
       await manager.open();
     });
-  document.querySelector('.toolbar-actions').prepend(workspaceManagerButton);
+  $('toolbarUtilities').before(backgroundUI.button('button quiet'), workspaceManagerButton);
   window.addEventListener('workbench:workspace-renamed', (event) => {
     if (event.detail?.id === state.status.managedId) {
       state.status.workspaceName = event.detail.name;
@@ -116,6 +129,8 @@
       document.body.classList.contains('workspace-management') ? 'workspace-manager' : state.view,
     onError: (error) => toast(error.message, true),
     allowed: (id) => {
+      const mode = state.status.dataSourceMode || 'auto';
+      if (id.startsWith('action:')) return navigation.destinationAllowed(id, mode);
       const route =
         id.startsWith('bi-') && !navigation.getRoute(id)
           ? 'bi-center'
@@ -124,16 +139,56 @@
             : id;
       return (
         !navigation.getRoute(route) ||
-        navigation.allows(route, state.status.dataSourceMode || 'auto')
+        navigation.allows(route, mode)
       );
     },
   });
   const guideButton = element('button', 'button quiet', '新手引导');
   guideButton.type = 'button';
   guideButton.id = 'openFeatureGuide';
-  guideButton.onclick = () =>
-    state.view === 'analysis-studio' ? analysisUI.startImportGuide() : guideUI.open();
-  document.querySelector('.toolbar-actions').prepend(guideButton);
+  guideButton.onclick = () => guideUI.open();
+  const toolbarUtilities = $('toolbarUtilities');
+  const toolbarUtilitiesSummary = toolbarUtilities.querySelector('summary');
+  const dashboardPath = $('dashboardPath');
+  $('toolbarUtilitiesMenu').prepend(guideButton);
+  toolbarUtilities.addEventListener('click', (event) => {
+    if (event.target.closest('button')) {
+      toolbarUtilities.open = false;
+      toolbarUtilitiesSummary.focus({ preventScroll: true });
+    }
+  }, { capture: true });
+  toolbarUtilities.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && toolbarUtilities.open) {
+      event.preventDefault();
+      toolbarUtilities.open = false;
+      toolbarUtilitiesSummary.focus({ preventScroll: true });
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (!toolbarUtilities.contains(event.target)) toolbarUtilities.open = false;
+    if (!dashboardPath.contains(event.target)) {
+      const menu = dashboardPath.querySelector('details[open]');
+      if (menu) menu.open = false;
+    }
+  });
+  const headerMenuOpen = () => toolbarUtilities.open || Boolean(dashboardPath.querySelector('details[open]'));
+
+  function syncHeaderMenu(event) {
+    const menu = event.target;
+    if (!menu.matches('.toolbar-utilities, .dashboard-path-menu')) return;
+    menu.lastElementChild.inert = !menu.open;
+    if (!headerMenuOpen()) {
+      scheduleLegacyLayout();
+    } else if (Object.hasOwn(legacySections, state.view) || Object.hasOwn(biSections, state.view)) {
+      // Embedded views render above HTML menus.
+      void hideLegacy().catch((error) => toast(error.message, true)).finally(() => {
+        if (!headerMenuOpen()) scheduleLegacyLayout();
+      });
+    }
+  }
+
+  toolbarUtilities.addEventListener('toggle', syncHeaderMenu);
+  dashboardPath.addEventListener('toggle', syncHeaderMenu, true);
   const dimensionNames = {
     process: '工序',
     model: '型号',
@@ -184,6 +239,9 @@
     onAction: executeCommon,
     onFunctionSearch: () => navigationUI.openSearch(),
     onAnalysisTab: (tab, query) => showView('analysis-studio', { analysisTab: tab, analysisQuery: query }),
+    onChartFilters: (scope, refresh) => analysisUI.openHomeChartFilters(scope, refresh),
+    onSyncAnalysis: (period, dates) => analysisUI.syncFromHome(period, dates),
+    onWaitForAnalysis: () => analysisUI.whenScopeReady(),
   });
   const dashboard = {
     load: () => homeStudio.load(),
@@ -261,6 +319,42 @@
       sidebarCollapsed: document.body.classList.contains('sidebar-collapsed'),
     };
   }
+  function renderSidebarState() {
+    const open = narrowSidebar.matches && sidebarOverlayOpen;
+    const expanded = narrowSidebar.matches ? open : !document.body.classList.contains('sidebar-collapsed');
+    const label = open ? '关闭侧栏' : expanded ? '收起侧栏' : '展开侧栏';
+    const sidebar = $('appSidebar');
+    const toggle = $('toggleSidebar');
+    document.body.classList.toggle('sidebar-overlay-open', open);
+    sidebar.inert = narrowSidebar.matches && !open;
+    if (open) {
+      sidebar.setAttribute('role', 'dialog');
+      sidebar.setAttribute('aria-modal', 'true');
+    } else {
+      sidebar.removeAttribute('role');
+      sidebar.removeAttribute('aria-modal');
+    }
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    $('sidebarToggleText').textContent = label;
+    $('sidebarBackdrop').hidden = !open;
+    document.querySelector('.main-shell').inert = open;
+    document.querySelector('.skip-link').inert = open;
+  }
+  function setSidebarOverlay(open, restoreFocus = true) {
+    const previous = sidebarOverlayOpen;
+    sidebarOverlayOpen = open && narrowSidebar.matches;
+    renderSidebarState();
+    if (sidebarOverlayOpen) {
+      toolbarUtilities.open = false;
+      $('closeSidebar').focus({ preventScroll: true });
+      hideLegacy().catch((error) => toast(error.message, true));
+    } else if (previous) {
+      if (restoreFocus) $('toggleSidebar').focus({ preventScroll: true });
+      scheduleLegacyLayout();
+    }
+  }
   function rememberModuleUI(target = 'all') {
     if (restoringMemory) return;
     if (['all', 'global'].includes(target)) memory.change(memoryAddresses.shell, shellMemory());
@@ -294,7 +388,7 @@
     restoringMemory = true;
     try {
       if (
-        ['home-workspaces', 'home-workspaces-v2', 'home-navigation', 'home-data-source', 'home-bi-columns'].includes(
+        ['home-workspaces', 'home-workspaces-v2', 'home-navigation', 'home-data-source', 'home-bi-columns', 'home-chart-layouts'].includes(
           a.module,
         )
       ) {
@@ -304,8 +398,7 @@
         $('compactRows').checked = v.compact;
         document.body.classList.toggle('compact-rows', v.compact);
         document.body.classList.toggle('sidebar-collapsed', v.sidebarCollapsed);
-        $('toggleSidebar').textContent = v.sidebarCollapsed ? '展开侧栏' : '收起侧栏';
-        $('toggleSidebar').setAttribute('aria-label', $('toggleSidebar').textContent);
+        renderSidebarState();
         $('memorySidebarWidth').value = v.sidebarWidth;
         document.documentElement.style.setProperty('--saved-sidebar-width', v.sidebarWidth + 'px');
         scheduleLegacyLayout();
@@ -489,7 +582,10 @@
   }
 
   function resetWorkspace() {
+    backgroundUI.refresh();
     guideUI.close();
+    setSidebarOverlay(false);
+    toolbarUtilities.open = false;
     document.body.classList.remove('reference-home', 'workbench-home', 'workbench-shell');
     workspaceMemoryReady = false;
     memory.detach();
@@ -527,6 +623,7 @@
     $('toolbarImport').disabled = true;
     $('toolbarImport').hidden = true;
     $('toolbarSecondary').hidden = true;
+    guideButton.hidden = false;
     $('lockButton').disabled = true;
     $('viewTitle').textContent = '工作区';
     document.querySelectorAll('[data-view]').forEach((button) => {
@@ -591,6 +688,7 @@
     }
     manager.hide();
     state.status = status;
+    backgroundUI.refresh();
     document.body.classList.add('workbench-shell');
     navigationUI.setEnabled(false);
     state.selection = null;
@@ -637,7 +735,8 @@
     }
     navigationUI.setEnabled(true);
     $('lockButton').disabled = false;
-    $('lockButton').textContent = status.managedId ? '返回工作区' : '锁定';
+    $('lockButton').textContent = status.managedId ? '退出工作区' : '锁定';
+    $('lockButton').title = status.managedId ? '保存并关闭当前工作区' : '锁定当前工作区';
     const savedRoute = memory.current(memoryAddresses.session)?.data.lastRoute;
     if (!deferNavigation)
       showView(savedRoute && navigation.getRoute(savedRoute) ? savedRoute : 'home');
@@ -679,7 +778,10 @@
       state.status.dataSourceMode || 'auto',
       analysisTab,
     ));
+    const fromSidebar = sidebarOverlayOpen;
+    if (fromSidebar) setSidebarOverlay(false, false);
     guideUI.close();
+    toolbarUtilities.open = false;
     const legacy = Object.hasOwn(legacySections, view),
       bi = Object.hasOwn(biSections, view),
       embedded = legacy || bi;
@@ -721,6 +823,7 @@
       !Object.keys(state.catalog?.dimensionOptions?.[state.datasetId] || {}).length;
     if (embedded) {
       $('mainContent').scrollTop = 0;
+      if (fromSidebar) $('mainContent').focus({ preventScroll: true });
       $('rowStatus').textContent = bi
         ? 'BI 原格式资料 · 独立明文目录'
         : state.status.mode === 'demo'
@@ -796,9 +899,12 @@
     if (
       !state.status.unlocked ||
       (!legacy && !bi) ||
+      sidebarOverlayOpen ||
       $('importDialog').open ||
       navigationUI.isOpen() ||
+      backgroundUI.isOpen() ||
       guideUI.isOpen() ||
+      headerMenuOpen() ||
       $('memoryDialog').open
     )
       return;
@@ -1731,11 +1837,24 @@
   function bindEvents() {
     $('themeSelect').onchange = () => setTheme($('themeSelect').value);
     $('toggleSidebar').onclick = () => {
-      const collapsed = document.body.classList.toggle('sidebar-collapsed');
-      $('toggleSidebar').setAttribute('aria-label', collapsed ? '展开侧栏' : '收起侧栏');
-      $('toggleSidebar').textContent = collapsed ? '展开侧栏' : '收起侧栏';
+      if (narrowSidebar.matches) {
+        setSidebarOverlay(!sidebarOverlayOpen);
+        return;
+      }
+      document.body.classList.toggle('sidebar-collapsed');
+      renderSidebarState();
+      rememberModuleUI('global');
       scheduleLegacyLayout();
     };
+    $('closeSidebar').onclick = () => setSidebarOverlay(false);
+    $('sidebarBackdrop').onclick = () => setSidebarOverlay(false);
+    narrowSidebar.addEventListener('change', () => {
+      const keepFocus = $('appSidebar').contains(document.activeElement);
+      setSidebarOverlay(false);
+      if (narrowSidebar.matches && keepFocus) $('toggleSidebar').focus({ preventScroll: true });
+      scheduleLegacyLayout();
+    });
+    renderSidebarState();
     $('openWorkspace').onclick = () => run(() => selectWorkspace(false));
     $('createWorkspace').onclick = () => manager.open().then(() => manager.create());
     $('cancelSelection').onclick = () => {
@@ -2030,6 +2149,22 @@
         showView('overview');
       });
     document.addEventListener('keydown', (event) => {
+      if (sidebarOverlayOpen && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setSidebarOverlay(false);
+          return;
+        }
+        if (event.key === 'Tab') {
+          const focusable = [...$('appSidebar').querySelectorAll('button:not(:disabled), select:not(:disabled), summary')]
+            .filter((item) => item.getClientRects().length);
+          const from = event.shiftKey ? focusable[0] : focusable.at(-1);
+          if (document.activeElement === from) {
+            event.preventDefault();
+            (event.shiftKey ? focusable.at(-1) : focusable[0]).focus();
+          }
+        }
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         navigationUI.openSearch();
@@ -2071,9 +2206,7 @@
           ? 'query'
           : target.closest('#previousPage,#nextPage')
             ? 'page'
-            : target.closest('#toggleSidebar')
-              ? 'global'
-              : null;
+            : null;
       if (scope) queueMicrotask(() => rememberModuleUI(scope));
     });
     $('dataSearch').addEventListener('input', () => queueMicrotask(() => rememberModuleUI('page')));

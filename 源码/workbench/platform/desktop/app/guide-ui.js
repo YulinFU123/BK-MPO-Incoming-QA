@@ -14,7 +14,18 @@
       allowed = () => true,
       document: doc = document,
     }) {
-      const address = { scope: 'global', module: 'guides-v3' };
+      const address = { scope: 'global', module: 'guides-v4' };
+      const tasks = [
+        ['legacy-entry', '登记一条不良', '扫编号、填写问题、检查后保存。'],
+        ['legacy-followup', '跟进还没处理的异常', '看哪些事没做完，记录处理结果。'],
+        ['analysis-studio', '把不良 Excel 加进来', '从文件夹读取不良报表。'],
+        ['bi-production-import', '把产量 Excel 加进来', '选文件和工作表，给不良率提供对应产量。'],
+        ['legacy-analysis', '看看最近有哪些异常', '按日期看记录变化和常见问题。'],
+        ['bi-defect-export', '筛选不良、做报表', '选日期、工序和不良项，查看图表或导出 Excel。'],
+        ['label-studio', '制作和打印标签', '按编号制作二维码和条形码，排版后打印。'],
+        ['workspace-manager', '切换工作区', '分开管理不同业务的数据和设置。'],
+        ['settings-hub', '设置和备份', '调整界面，保存配置或备份工作区。'],
+      ];
       const make = (tag, text, cls) => {
         const node = doc.createElement(tag);
         if (text !== undefined) node.textContent = text;
@@ -31,6 +42,7 @@
         loaded = false,
         loading = null,
         opening = false,
+        showingGoals = false,
         corrupt = false,
         error = '',
         saveStatus = '',
@@ -43,23 +55,43 @@
       const dialog = make('dialog', undefined, 'feature-guide');
       dialog.id = 'featureGuideDialog';
       dialog.setAttribute('aria-labelledby', 'guideTitle');
-      const heading = make('h2', '功能新手引导');
+      const heading = make('h2', '新手引导');
       heading.id = 'guideTitle';
       const closeButton = button('退出引导', () => close('paused'), 'button quiet');
+      const backToGoals = button('选择其他任务', () => {
+        stopPlayback();
+        remember('paused');
+        showingGoals = true;
+        render();
+        goalTitle.focus();
+      }, 'button quiet');
       const header = make('header', undefined, 'guide-header');
-      header.append(heading, closeButton);
+      const headerActions = make('div', undefined, 'guide-header-actions');
+      headerActions.append(backToGoals, closeButton);
+      header.append(heading, headerActions);
       const note = make(
         'p',
-        '只读操作说明，不会自动提交或更改业务数据。可按Esc退出，稍后继续。',
+        '可按 Esc 退出，稍后从上次的步骤继续。',
         'guide-note',
       );
       const split = make('div', undefined, 'guide-layout');
+      const goals = make('section', undefined, 'guide-goals');
+      const goalTitle = make('h3', '你想做什么？');
+      goalTitle.id = 'guideGoalTitle';
+      goalTitle.tabIndex = -1;
+      goals.setAttribute('aria-labelledby', goalTitle.id);
+      const goalList = make('div', undefined, 'guide-goal-list');
+      const allGuides = button('查看全部功能引导', () => {
+        choose(current);
+        search.focus();
+      });
+      goals.append(goalTitle, goalList, allGuides);
       const library = make('nav', undefined, 'guide-library');
       library.setAttribute('aria-label', '全部功能引导');
       const searchLabel = make('label', '查找引导');
       const search = make('input');
       search.type = 'search';
-      search.placeholder = '搜索功能名称，如BI、扫码、二维码';
+      search.placeholder = '例如：产量、扫码、二维码';
       searchLabel.append(search);
       const list = make('div', undefined, 'guide-list');
       library.append(searchLabel, list);
@@ -163,7 +195,7 @@
         confirmLabel,
         reset,
       );
-      dialog.append(header, note, split, status, recovery);
+      dialog.append(header, goals, note, split, status, recovery);
       doc.body.append(dialog);
       const client = createClient({
         api,
@@ -211,6 +243,23 @@
           list.append(make('p', '没有匹配的引导，请换一个关键词。', 'guide-note'));
       }
       function render() {
+        goals.hidden = !showingGoals;
+        backToGoals.hidden = showingGoals;
+        split.hidden = note.hidden = recovery.hidden = status.hidden = showingGoals;
+        if (showingGoals) {
+          goalList.replaceChildren();
+          for (const [id, task, description] of tasks) {
+            if (!allowed(id)) continue;
+            const goal = button(task, () => choose(id), 'guide-goal');
+            const detail = make('span', description);
+            detail.id = 'guideGoal-' + id;
+            goal.setAttribute('aria-label', task);
+            goal.setAttribute('aria-describedby', detail.id);
+            goal.append(detail);
+            goalList.append(goal);
+          }
+          return;
+        }
         const guide = model.get(current);
         title.textContent = guide.title;
         count.textContent = `第 ${step + 1} 步，共 ${guide.steps.length} 步`;
@@ -257,7 +306,7 @@
             let restored = model.validate(row.data),
               migrated = false;
             if (!row.corrupt && row.revision === 0) {
-              for (const module of ['guides-v2', 'guides']) {
+              for (const module of ['guides-v3', 'guides-v2', 'guides']) {
                 const legacy = await api('readModuleState', { scope: 'global', module });
                 if (!legacy.corrupt) {
                   const candidate = model.validate(legacy.data);
@@ -330,7 +379,8 @@
       function choose(id) {
         if (!model.get(id) || !allowed(id)) return;
         stopPlayback();
-        if (id !== current) remember('paused');
+        if (!showingGoals && id !== current) remember('paused');
+        showingGoals = false;
         current = id;
         const saved = data.progress[id];
         step = saved?.status === 'paused' ? saved.step : 0;
@@ -358,7 +408,7 @@
       function close(state = 'paused') {
         if (!dialog.open) return;
         stopPlayback();
-        remember(state);
+        if (!showingGoals) remember(state);
         handledClose = true;
         dialog.close();
         // Optional learning progress must never trap a user inside a tour.
@@ -371,16 +421,20 @@
       dialog.addEventListener('close', () => {
         stopPlayback();
         if (!handledClose) {
-          remember('paused');
+          if (!showingGoals) remember('paused');
           void flush();
         }
         handledClose = false;
         afterClose();
       });
       search.oninput = renderList;
-      async function open(id = context(), { autoplay = false } = {}) {
+      async function open(id, { autoplay = false } = {}) {
+        const showGoals = id === undefined && !autoplay;
+        if (id === undefined) id = context();
         if (!model.get(id) || !allowed(id)) id = 'home';
         if (dialog.open) {
+          if (showGoals && !showingGoals) return backToGoals.onclick();
+          if (showGoals) return;
           choose(id);
           if (autoplay) startPlayback(true);
           return;
@@ -395,14 +449,15 @@
           await beforeOpen();
           current = id;
           step = 0;
+          showingGoals = showGoals;
           search.value = '';
           render();
           dialog.showModal();
-          closeButton.focus();
+          (showingGoals ? goalTitle : closeButton).focus();
           opening = false;
           const ticket = generation;
           if (!loaded) await load();
-          if (dialog.open && generation === ticket) {
+          if (dialog.open && !showingGoals && generation === ticket) {
             const saved = data.progress[current];
             step = saved?.status === 'paused' ? saved.step : 0;
             render();

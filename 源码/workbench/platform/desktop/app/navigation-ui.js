@@ -13,7 +13,8 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
     results = [],
     cursor = 0,
     searchTicket = 0,
-    searchPending = false;
+    searchPending = false,
+    searchInvoker = null;
   function destination(id) {
     return id.startsWith('action:') ? model.getAction(id.slice(7)) : model.getRoute(id);
   }
@@ -50,7 +51,6 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
       'homeMain',
       'homeAside',
       'analysisMain',
-      'analysisAside',
       'dataImports',
       'dataRules',
       'settingsMain',
@@ -73,15 +73,10 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
       ]),
     );
     $('analysisMain').append(
-      section(
-        '文件夹自由分析',
-        ['analysis-studio'],
-        '指定下载路径，核对字段，筛选日周月数据，组合A4图表。',
-      ),
+      section('BI工作台', ['bi-center'], '核对表头，按字段筛选日周月数据，生成报表。'),
       section('异常记录', ['legacy-analysis'], '按记录条数、异常分类与处理进度。'),
       section('检验数量', ['overview'], '按检验件数与不良件数计算，保留分母口径。'),
     );
-    $('analysisAside').append(section('BI工作台', ['bi-center']));
     $('dataImports').append(
       section('标签与工具', ['label-studio'], '按编号生成标签，尺寸、间距与纸张统一排版。'),
       section('核对与追溯', ['quality-check'], '先确认数据是否齐全，再解读变化。'),
@@ -153,14 +148,16 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
     const active = model.primaryFor(view(), sourceMode());
     for (const id of model.primaryForMode(sourceMode())) {
       const route = model.getRoute(id),
-        button = make('button', 'nav-item', route.title);
+        button = make('button', 'nav-item');
       button.type = 'button';
       button.dataset.view = id;
       button.disabled = !enabled;
       button.classList.toggle('active', id === active);
       button.title = route.title;
+      button.setAttribute('aria-label', route.title);
       const shapes = {
         home: 'M2 7.5 8 2l6 5.5V14H2ZM6 14V9h4v5',
+        'bi-center': 'M2 14h12M4 11V7m4 4V2m4 9V5',
         'legacy-entry': 'M2 6V2h4m4 0h4v4M2 10v4h4m4 0h4v-4M5 5v6m3-6v6m3-6v6',
         'legacy-records': 'M3 2h10v12H3ZM6 5h4M6 8h4M6 11h4',
         'legacy-followup': 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2Zm0 2v4l3 2',
@@ -185,7 +182,7 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       line.setAttribute('d', shapes[id] || shapes['data-center']);
       symbol.append(line);
-      button.prepend(symbol);
+      button.append(symbol, make('span', 'nav-label', route.title));
       if (id === active) button.setAttribute('aria-current', 'page');
       nav.append(button);
       if (id === active) {
@@ -199,6 +196,7 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
             leaf.dataset.view = item.id;
             leaf.disabled = !enabled;
             leaf.title = item.title;
+            leaf.setAttribute('aria-label', item.title);
             if (item.id === view()) {
               leaf.classList.add('active');
               leaf.setAttribute('aria-current', 'page');
@@ -259,13 +257,13 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
     $('functionCount').textContent = results.length + ' 项';
     highlight();
   }
-  function highlight() {
+  function highlight(scroll = true) {
     [...$('functionResults').children].forEach((node, index) => {
       node.classList.toggle('selected', index === cursor);
       node.setAttribute('aria-selected', String(index === cursor));
       if (index === cursor) {
         $('functionQuery').setAttribute('aria-activedescendant', node.id);
-        node.scrollIntoView({ block: 'nearest' });
+        if (scroll) node.scrollIntoView({ block: 'nearest' });
       }
     });
     if (!results.length) $('functionQuery').removeAttribute('aria-activedescendant');
@@ -273,18 +271,21 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
   function choose(index) {
     const item = results[index];
     if (!item) return;
+    searchInvoker = null;
     $('functionDialog').close();
     activate((item.kind === 'action' ? 'action:' : '') + item.id);
   }
   async function openSearch() {
     if (!enabled || $('functionDialog').open || document.querySelector('dialog[open]')) return;
     const ticket = ++searchTicket;
+    const invoker = document.activeElement;
     searchPending = true;
     try {
       await beforeSearch();
       if (ticket !== searchTicket || !enabled) return;
       $('functionQuery').value = '';
       renderResults();
+      searchInvoker = invoker;
       $('functionDialog').showModal();
       $('functionQuery').focus();
     } catch {
@@ -308,10 +309,16 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
     });
     $('openFunctions').onclick = openSearch;
     $('functionClose').onclick = () => $('functionDialog').close();
-    $('functionQuery').oninput = renderResults;
+    $('functionQuery').oninput = (event) => {
+      if (!event.isComposing) renderResults();
+    };
+    $('functionQuery').oncompositionend = renderResults;
     $('functionQuery').onkeydown = (event) => {
       if (event.isComposing || event.keyCode === 229) return;
-      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        $('functionDialog').close();
+      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
         if (!results.length) return;
         if (event.key === 'Home') cursor = 0;
@@ -325,7 +332,16 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
         choose(cursor);
       }
     };
-    $('functionResults').addEventListener('pointerdown', (event) => event.preventDefault());
+    $('functionResults').addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch') return;
+      const option = event.target.closest('[data-result-index]');
+      if (!option || Number(option.dataset.resultIndex) === cursor) return;
+      cursor = Number(option.dataset.resultIndex);
+      highlight(false);
+    });
+    $('functionResults').addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch') event.preventDefault();
+    });
     $('functionResults').onclick = (event) => {
       const node = event.target.closest('[data-result-index]');
       if (node) choose(Number(node.dataset.resultIndex));
@@ -335,6 +351,9 @@ window.createWorkspaceNavigation = ({ status, view, navigate, act, beforeSearch,
       $('functionQuery').value = '';
       $('functionResults').replaceChildren();
       afterSearch();
+      const invoker = searchInvoker;
+      searchInvoker = null;
+      if (enabled && invoker?.isConnected) invoker.focus({ preventScroll: true });
     });
   }
   return Object.freeze({

@@ -250,14 +250,16 @@ function exportWorkbook(plan) {
     const anchor = (x, y, w, h, inside) =>
       `<xdr:absoluteAnchor><xdr:pos x="${emu(x - mx)}" y="${emu(y - my)}"/><xdr:ext cx="${emu(w)}" cy="${emu(h)}"/>${inside}<xdr:clientData/></xdr:absoluteAnchor>`;
     for (const p of ps) {
-      const id = p.index + 1,
-        rid = 'image' + id;
-      entries.push([`xl/media/label${id}.png`, png(render.matrix(p.record.code))]);
-      imageRels.push(
-        `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/label${id}.png"/>`,
-      );
-      const picture = `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id * 2}" name="${esc(p.record.code)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`;
-      shapes.push(anchor(p.qr.x, p.qr.y, p.qr.size, p.qr.size, picture));
+      const id = p.index + 1;
+      if (p.qr) {
+        const rid = 'image' + id;
+        entries.push([`xl/media/label${id}.png`, png(render.matrix(p.record.code))]);
+        imageRels.push(
+          `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/label${id}.png"/>`,
+        );
+        const picture = `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id * 2}" name="${esc(p.record.code)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:pic>`;
+        shapes.push(anchor(p.qr.x, p.qr.y, p.qr.size, p.qr.size, picture));
+      }
       for (const [i, b] of (p.barcodes || []).entries()) {
         const key = `barcode${id}-${i}`,
           file = `${key}.png`,
@@ -266,7 +268,7 @@ function exportWorkbook(plan) {
         imageRels.push(
           `<Relationship Id="${key}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${file}"/>`,
         );
-        const pic = `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${shapeId}" name="Code128 ${esc(p.record.code)}"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${key}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`;
+        const pic = `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${shapeId}" name="Code128 ${esc(p.record.code)}"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${key}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:pic>`;
         shapes.push(anchor(b.x, b.y, b.width, b.height, pic));
       }
       const c = plan.config,

@@ -142,26 +142,29 @@
       step = ([1, 2, 5, 10].find((n) => n * power >= rough) || 10) * power;
     return { step, max: Math.ceil(max / step) * step };
   }
-  function chartCommands(chart, box) {
+  function chartCommands(chart, box, { showRatePeaks = false, showTitle = true, inspect = false } = {}) {
     if (chart.type === 'pie' && chart.metric === 'rate')
       throw Error('不良率不能相加组成饼图，请改用条形图、柱形图或折线图。');
     const cmd = [];
     rect(cmd, box.x, box.y, box.width, box.height);
-    const title = titleFit(chart.title, box.width - 8, 12, 10);
-    title.lines.forEach((s, i) =>
-      text(
-        cmd,
-        s,
-        box.x + 4,
-        box.y + 3 + (i + 1) * title.font * pt,
-        title.font,
-        '#182e4a',
-        'start',
-        true,
-      ),
-    );
-    const top = box.y + title.height + 5,
-      left = box.x + 4,
+    let top = box.y + 5;
+    if (showTitle) {
+      const title = titleFit(chart.title, box.width - 8, 12, 10);
+      title.lines.forEach((s, i) =>
+        text(
+          cmd,
+          s,
+          box.x + 4,
+          box.y + 3 + (i + 1) * title.font * pt,
+          title.font,
+          '#182e4a',
+          'start',
+          true,
+        ),
+      );
+      top += title.height;
+    }
+    const left = box.x + 4,
       width = box.width - 8,
       height = box.y + box.height - top - 3;
     if (!chart.data.length) {
@@ -198,7 +201,7 @@
           text(cmd, value, left, center - (lines.length - 1) * 1.6 + j * 3.2 + 1, 8.5),
         );
         rect(cmd, plotX, center - thickness / 2, plotW, thickness, '#edf3fa', '#edf3fa', 0);
-        if (Number.isFinite(p.value))
+        if (Number.isFinite(p.value)) {
           rect(
             cmd,
             plotX,
@@ -209,6 +212,8 @@
             colors[0],
             0,
           );
+          if (inspect) cmd.at(-1).mark = i;
+        }
         text(
           cmd,
           fmt(p.value, chart.metric),
@@ -243,6 +248,7 @@
             points.push([cx + radius * Math.cos(t), cy + radius * Math.sin(t)]);
           }
           cmd.push({ kind: 'polygon', points, fill: colors[i % colors.length] });
+          if (inspect && sweep > 0) cmd.at(-1).mark = i;
           angle += sweep;
         });
       const legendX = left + radius * 2 + 8,
@@ -310,6 +316,8 @@
         const px = x + step * (i + 0.5);
         if (Number.isFinite(p.value)) {
           const py = base - (h * p.value) / s.max;
+          const ratePeak = showRatePeaks && chart.metric === 'rate' && p.highlight === 'rate';
+          const pointColor = ratePeak ? '#b5263a' : colors[0];
           if (chart.type === 'column')
             rect(
               cmd,
@@ -323,9 +331,11 @@
             );
           else {
             segment.push([px, py]);
-            cmd.push({ kind: 'circle', x: px, y: py, r: 0.8, fill: colors[0] });
+            cmd.push({ kind: 'circle', x: px, y: py, r: ratePeak ? 1.4 : 0.8, fill: pointColor });
           }
-          text(cmd, fmt(p.value, chart.metric), px, py - 1.5, 8, '#182e4a', 'middle', true);
+          if (inspect) cmd.at(-1).mark = i;
+          text(cmd, fmt(p.value, chart.metric), px, py - (ratePeak ? 2 : 1.5), 8,
+            ratePeak ? pointColor : '#182e4a', 'middle', true);
         } else {
           if (segment.length > 1) poly(cmd, segment, colors[0]);
           segment = [];
@@ -436,16 +446,25 @@
         return `<text x="${c.x}" y="${c.y}" font-size="${c.size * pt}" font-family="Microsoft YaHei,Arial,sans-serif" font-weight="${c.bold ? 700 : 400}" fill="${c.color}" text-anchor="${c.anchor}">${esc(c.text)}</text>`;
       })
       .join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${page.width}mm" height="${page.height}mm" viewBox="0 0 ${page.width} ${page.height}" role="img" aria-label="横向A4图表报告">${commands}</svg>`;
+    const marks = page.commands.filter((command) => command.mark !== undefined).map((command) => {
+      const attributes = `data-chart-index="${command.mark}" class="cs-inspect-mark"`;
+      if (command.kind === 'circle')
+        return `<circle cx="${command.x}" cy="${command.y}" r="2.7" ${attributes}/>`;
+      if (command.kind === 'polygon')
+        return `<polygon points="${command.points.map((point) => point.join(',')).join(' ')}" ${attributes}/>`;
+      const width = Math.max(command.w, 2.4), height = Math.max(command.h, 2.4);
+      return `<rect x="${command.x}" y="${command.y + command.h - height}" width="${width}" height="${height}" rx=".7" ${attributes}/>`;
+    }).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${page.width}mm" height="${page.height}mm" viewBox="0 0 ${page.width} ${page.height}" role="${marks ? 'group' : 'img'}" aria-label="${esc(page.label || '横向A4图表报告')}">${commands}${marks}</svg>`;
   }
-  function chartSvg(chart) {
+  function chartSvg(chart, { showTitle = true, inspect = false } = {}) {
     let width = Math.max(
       160,
       chart.type === 'bar' || chart.type === 'pie' ? 160 : chart.data.length * 10 + 30,
     );
     let height = Math.max(70, required(chart, width) + 2);
-    const commands = chartCommands(chart, { x: 0, y: 0, width, height });
-    return svg({ width, height, commands });
+    const commands = chartCommands(chart, { x: 0, y: 0, width, height }, { showRatePeaks: true, showTitle, inspect });
+    return svg({ width, height, commands, label: chart.title });
   }
   return Object.freeze({ compose, svg, chartSvg, textWidth, wrap, fmt, required });
 });

@@ -22,7 +22,7 @@
       '读取下载目录，按任意字段筛选，分析日周月与产量，组合横向A4图表报告。',
       'BI 文件夹 路径 日期 工序 班次 产量 筛选 日 周 月 A4 饼图 条形图',
     ],
-    ['home', '工作台', 'home', '常用入口', '录入、查询与处理按日常顺序进入。', '工作台 常用 开始'],
+    ['home', '工作台', 'home', '常用入口', '录入、查询与处理按日常顺序进入。', '工作台 常用 开始 首页分析 概览'],
     [
       'legacy-entry',
       '快捷录入',
@@ -69,7 +69,7 @@
       'analysis',
       'BI工作流程',
       '集中进入BI导入、筛选、分析、导出及辅助配置；日报与历史分别标注。',
-      'BI 工作台 导入 筛选 分析 导出 日报 历史',
+      'BI 工作台 BI自由分析 文件夹自由分析 路径 日期 工序 班次 产量 日 周 月 A4 饼图 条形图 导入 筛选 分析 导出 日报 历史',
     ],
     [
       'overview',
@@ -488,9 +488,11 @@
       .slice(0, 120)
       .split(/\s+/)
       .filter(Boolean);
+    const sidebarGroups = new Map(groupsFor(mode).flatMap(([, label, ids]) =>
+      ids.map((id) => [id, label])));
     return [
       ...routes
-        .filter((route) => allows(route.id, mode))
+        .filter((route) => route.id !== 'analysis-studio' && allows(route.id, mode))
         .map((route) => ({ ...route, kind: 'route' })),
       ...actions
         .filter((action) => allows(action.route, mode))
@@ -511,7 +513,9 @@
       }))
       .filter(({ item }) =>
         words.every((word) =>
-          (item.title + ' ' + item.description + ' ' + item.keywords)
+          [item.title, item.description, item.keywords, item.section,
+            sidebarGroups.get(item.kind === 'route' ? item.id : item.route)]
+            .join(' ')
             .toLocaleLowerCase()
             .includes(word),
         ),
@@ -523,13 +527,9 @@
   function contextActions(view, mode = 'all') {
     if (!allows(view, mode)) return [];
     if (view === 'home' && ['records', 'bi'].includes(mode)) return [];
-    if (view === 'legacy-entry') return ['batch-scan', 'route:legacy-settings'];
-    if (view === 'legacy-records') return ['import-record-xlsx', 'export-records'];
-    if (view === 'legacy-followup') return ['export-followup'];
-    if (view === 'legacy-analysis') return ['export-analysis'];
+    if (view === 'legacy-entry') return ['route:legacy-settings'];
     if (view === 'overview') return ['import-quantity', 'route:data'];
     if (view === 'data') return ['import-quantity', 'route:overview'];
-    if (view === 'import') return ['import-quantity'];
     if (view === 'quality-check') return ['route:data', 'route:legacy-records'];
     if (view === 'home') return ['route:legacy-entry'];
     return [];

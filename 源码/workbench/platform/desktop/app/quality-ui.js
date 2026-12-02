@@ -3,16 +3,38 @@ window.createDataQualityUI = ({ api, getScope, unlocked, onOpen }) => {
   const root = document.getElementById('qualityResults'),
     biRoot = document.getElementById('biQualityResults');
   const refresh = document.getElementById('qualityRefresh'),
-    biButton = document.getElementById('biQualityRefresh');
+    biButton = document.getElementById('biQualityRefresh'),
+    scopeLabel = document.getElementById('qualityScope');
   const make = (tag, cls, text) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
     if (text !== undefined) node.textContent = String(text);
     return node;
   };
-  let generation = 0;
+  let generation = 0,
+    historyGeneration = 0,
+    historyRange = '',
+    pending = false,
+    historyPending = false;
+  scopeLabel.setAttribute('role', 'status');
+  function updateButtons() {
+    refresh.disabled = pending;
+    refresh.textContent = pending ? '正在核对…' : '重新核对';
+    biButton.disabled = historyPending || !historyRange;
+    biButton.textContent = historyPending ? '正在核对 BI 历史…' : '核对 BI 历史';
+  }
+  function setHistoryRange(range) {
+    if (historyRange === range) return;
+    historyRange = range;
+    historyGeneration++;
+    historyPending = false;
+    biRoot.replaceChildren(
+      make('p', 'quality-message', range ? '按当前日期单独核对 BI 历史。' : '请先选好起止日期。'),
+    );
+  }
   function renderChecks(target, checks) {
     target.replaceChildren();
+    if (!checks.length) return;
     const summary = make('p', 'quality-result-summary');
     const warnings = checks.filter((row) => row.count && row.severity === 'warning').length;
     const notices = checks.filter((row) => row.count && row.severity === 'notice').length;
@@ -44,7 +66,11 @@ window.createDataQualityUI = ({ api, getScope, unlocked, onOpen }) => {
           'quality-count ' + item.severity,
           item.count ? `${item.count} ${item.id.endsWith('gaps') ? '天' : '项'}` : '未发现所列问题',
         );
-        head.append(make('strong', '', item.title), badge);
+        head.append(make('strong', '', item.title));
+        if (item.count)
+          head.append(make('span', 'quality-severity ' + item.severity,
+            item.severity === 'warning' ? '需核对' : '提示'));
+        head.append(badge);
         copy.append(head, make('p', '', item.explanation));
         if (item.count && item.samples?.length) {
           const details = make('details', 'quality-locations');
@@ -112,18 +138,18 @@ window.createDataQualityUI = ({ api, getScope, unlocked, onOpen }) => {
   }
   async function load() {
     const ticket = ++generation;
-    document.getElementById('qualityScope').textContent = '正在核对所选范围…';
-    refresh.disabled = true;
-    biButton.disabled = true;
-    root.replaceChildren(make('p', 'quality-message', '正在核对当前工作区…'));
-    biRoot.replaceChildren(
-      make('p', 'quality-message', 'BI历史尚未核对；点击“核对BI历史”按相同日期读取原引擎结果。'),
-    );
+    scopeLabel.textContent = '正在核对所选范围…';
+    pending = true;
+    root.replaceChildren();
+    let scope;
     try {
-      const report = await api('qualityReport', getScope());
+      scope = getScope();
+      setHistoryRange(scope.start + '/' + scope.end);
+      updateButtons();
+      const report = await api('qualityReport', scope);
       if (ticket !== generation || !unlocked()) return;
       renderChecks(root, report.checks);
-      document.getElementById('qualityScope').textContent =
+      scopeLabel.textContent =
         `${report.scope.start} 至 ${report.scope.end}；已核对 ${report.checked.facts} 行检验数据、${report.checked.legacy} 条有效日期异常记录。`;
       if (!report.checked.facts)
         root.prepend(
@@ -138,37 +164,43 @@ window.createDataQualityUI = ({ api, getScope, unlocked, onOpen }) => {
       root.append(note);
     } catch (error) {
       if (ticket === generation && unlocked()) {
-        document.getElementById('qualityScope').textContent =
-          '核对未完成，请先检查日期、数据集和筛选。';
+        if (!scope) setHistoryRange('');
+        scopeLabel.textContent = '核对未完成，请检查起止日期或所选数据。';
         const message = make('p', 'quality-message error', `检查未完成：${error.message}`);
         message.setAttribute('role', 'alert');
         root.replaceChildren(message);
       }
     } finally {
       if (ticket === generation) {
-        refresh.disabled = false;
-        biButton.disabled = false;
+        pending = false;
+        updateButtons();
       }
     }
   }
   async function loadBI() {
-    const ticket = generation;
-    biButton.disabled = true;
-    biRoot.replaceChildren(make('p', 'quality-message', '正在核对BI历史，等待原引擎完成…'));
+    if (historyPending || !historyRange) return;
+    const ticket = ++historyGeneration;
+    historyPending = true;
+    updateButtons();
+    biRoot.replaceChildren(make('p', 'quality-message', '正在读取历史数据…'));
     try {
       const { start, end } = getScope();
+      if (start + '/' + end !== historyRange) return;
       const report = await api('biQuality', { start, end });
-      if (ticket !== generation || !unlocked()) return;
+      if (ticket !== historyGeneration || !unlocked()) return;
       renderChecks(biRoot, report.empty ? [] : report.checks);
-      biRoot.prepend(make('p', 'quality-message', report.note));
+      biRoot.prepend(make('p', 'quality-message', report.note || '当前范围没有 BI 历史记录。'));
     } catch (error) {
-      if (ticket === generation && unlocked()) {
+      if (ticket === historyGeneration && unlocked()) {
         const message = make('p', 'quality-message error', `BI检查未完成：${error.message}`);
         message.setAttribute('role', 'alert');
         biRoot.replaceChildren(message);
       }
     } finally {
-      if (ticket === generation) biButton.disabled = false;
+      if (ticket === historyGeneration) {
+        historyPending = false;
+        updateButtons();
+      }
     }
   }
   refresh.onclick = load;
@@ -177,9 +209,13 @@ window.createDataQualityUI = ({ api, getScope, unlocked, onOpen }) => {
     load,
     clear() {
       generation++;
+      historyGeneration++;
+      historyRange = '';
+      pending = historyPending = false;
+      updateButtons();
       root.replaceChildren();
       biRoot.replaceChildren();
-      document.getElementById('qualityScope').textContent = '';
+      scopeLabel.textContent = '';
     },
   });
 };

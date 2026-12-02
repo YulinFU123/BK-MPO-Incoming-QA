@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime
 import hashlib, json, os, sys, tempfile, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'desktop'))
-from lab_engine import tabular, store, analysis, service
+from lab_engine import tabular, store, analysis, service, responsibility_fields
 import openpyxl
 
 class StudioTests(unittest.TestCase):
@@ -54,29 +54,217 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(applied['recordCount'], row_count)
                 self.assertEqual(sum(value['count'] for value in response['values']), row_count)
 
-    def test_process_breakdown_and_exact_drill_share_the_filtered_population(self):
-        self.workbook(self.folder/'all.xlsx', [['日期','工序','不良项','数量'],
-            ['2026-09-18','剪线','断裂',4], ['2026-09-19','剪线','断裂',2],
-            ['2026-09-19','装管','装管反',3], ['2026-09-19','包装','其他',9]])
+    def test_responsibility_exclusions_apply_to_home_periods_and_excel_rows(self):
+        self.workbook(self.folder / '工序.xlsx', [
+            ['日期', '报告工序', '责任工序', '判定原因', '数量'],
+            ['2026-11-12', '检测返修', 'CN-MPO-并带', '并纤反', 2],
+            ['2026-11-12', '检测', 'CN-MPO-并带返修', '并纤反', 3],
+            ['2026-11-12', '检测', 'CN-并带-返工', '并纤反', 4],
+            ['2026-11-12', '检测', 'CN-MMC-并带', '打点反', 5],
+            ['2026-11-12', '并带', 'CN-MMC-装管', '并纤反', 6],
+        ])
         source = self.source(self.folder)
         store.import_files(self.db, source)
-        filters = [{'field':'process','op':'in','values':['剪线','装管'],'caseSensitive':False}]
+        ids = {col['label']: col['id'] for col in source['columns']}
+        process = ids['责任工序']
+        query = {'range': 'all', 'filters': [
+            {'field': process, 'op': 'contains', 'values': ['并带']},
+            {'field': process, 'op': 'notContains', 'values': ['返修']},
+            {'field': process, 'op': 'notContains', 'values': ['返工']},
+            {'field': ids['判定原因'], 'op': 'equals', 'values': ['并纤反']},
+        ]}
+        config = {'sources': [source], 'activeSource': source['id']}
+        for period in ('day', 'week', 'month'):
+            report = service.handle(self.db, {'action': 'analyze', 'config': config,
+                'sourceId': source['id'], 'period': period, 'query': query})
+            self.assertEqual((report['recordCount'], report['quantity']), (1, 2))
+            config['sharedAnalysis'] = {'sourceId': source['id'], 'period': period, 'query': query}
+            home = service.handle(self.db, {'action': 'home', 'config': config,
+                'query': {'start': '2026-11-12', 'end': '2026-11-12'}, 'preference': {}})
+            self.assertEqual((home['rowCount'], home['quantity']), (1, 2))
+        target = self.root / '排除后的明细.xlsx'
+        service.handle(self.db, {'action': 'exportQuickReport', 'sourceId': source['id'],
+            'output': str(target), 'query': query, 'revision': store.revision(self.db), 'config': config,
+            'layout': {'groupBy': process, 'columns': [{'field': process, 'title': '责任工序'},
+                       {'field': 'quantity', 'title': '不良数量'}]}})
+        with target.open('rb') as stream:
+            workbook = openpyxl.load_workbook(stream, read_only=True)
+            self.assertEqual(list(workbook['筛选明细'].values), [('责任工序', '不良数量'), ('CN-MPO-并带', 2)])
+            workbook.close()
+
+    def test_multi_keyword_chart_filters_use_or_within_a_field_and_and_between_rules(self):
+        self.workbook(self.folder/'daily.xlsx', [
+            ['日期', '报告工序', '责任工序', '判定原因', '数量'],
+            ['2026-11-12', '检测', 'CN-LC-剪线', '物料少穿', 2],
+            ['2026-11-12', '检测', 'CN-MPO-装管', 'MPO装管反', 7],
+            ['2026-11-12', '检测', '装管返修', 'MPO装管反', 11],
+            ['2026-11-12', '检测', '剪线返工', '物料少穿', 13],
+            ['2026-11-12', '剪线', '检测', '物料少穿', 17],
+            ['2026-11-12', '检测', '装管', '未对准', 19],
+        ])
+        source = self.source(self.folder)
+        store.import_files(self.db, source)
+        ids = {column['label']: column['id'] for column in source['columns']}
+        process, reason = ids['责任工序'], ids['判定原因']
+        query = {'range': 'all', 'filters': [
+            {'field': process, 'op': 'contains', 'values': ['剪线', '装管']},
+            {'field': process, 'op': 'notContains', 'values': ['返修', '返工']},
+            {'field': reason, 'op': 'contains', 'values': ['物料', 'mpo']},
+        ]}
+        result = analysis.analyze(self.db, source, None, query)
+        self.assertEqual((result['recordCount'], result['quantity']), (2, 9))
+        preview = analysis.facets(self.db, source, query, process, match_op='contains')
+        self.assertEqual({row['value'] for row in preview['values']}, {'CN-LC-剪线', 'CN-MPO-装管'})
+        query['filters'][2]['caseSensitive'] = True
+        self.assertEqual(analysis.analyze(self.db, source, None, query)['quantity'], 2)
+
+    def test_process_breakdown_and_exact_drill_share_the_filtered_population(self):
+        self.workbook(self.folder/'all.xlsx', [['日期','工序','责任工序','不良项','判定原因','数量'],
+            ['2026-09-18','检测','剪线','初报记录','断裂',4],
+            ['2026-09-19','检测','剪线','初报记录','断裂',2],
+            ['2026-09-19','检测','装管','初报记录','装管反',3],
+            ['2026-09-19','检测','包装','初报记录','其他',9]])
+        source = self.source(self.folder)
+        store.import_files(self.db, source)
+        fields = {column['label']: column['id'] for column in source['columns']}
+        self.assertEqual((source['mapping']['process'], source['mapping']['defect']),
+                         (fields['工序'], fields['不良项']))
+        filters = [{'field':fields['责任工序'],'op':'in','values':['剪线','装管'],'caseSensitive':False}]
         query = {'range':'custom','start':'2026-09-19','end':'2026-09-19','filters':filters}
-        report = analysis.analyze(self.db, source, None, query)
-        groups = {g['key']:g for g in report['breakdown']['groups']}
+        report = service.handle(self.db, {'action':'analyze','config':{'sources':[source]},
+            'sourceId':source['id'],'query':query})
+        breakdown = report['breakdown']
+        self.assertEqual((breakdown['processField'], breakdown['reasonField']), (fields['责任工序'], fields['判定原因']))
+        self.assertEqual(breakdown['missingFields'], [])
+        self.assertEqual(breakdown['reasons'], [{'key':'装管反','quantity':3,'rows':1},
+                                                {'key':'断裂','quantity':2,'rows':1}])
+        groups = {g['key']:g for g in breakdown['groups']}
         self.assertEqual(set(groups), {'剪线','装管'})
         self.assertEqual(sum(g['quantity'] for g in groups.values()), report['quantity'])
         self.assertEqual(groups['剪线']['change'], -2)
         self.assertEqual(groups['装管']['previous'], 0)
         drill = analysis.analyze(self.db, source, None, {**query,'filters':filters+[
-            {'field':'process','op':'in','values':['装管'],'caseSensitive':True},
-            {'field':'defect','op':'in','values':['装管反'],'caseSensitive':True}]})
+            {'field':breakdown['processField'],'op':'in','values':['装管'],'caseSensitive':True},
+            {'field':breakdown['reasonField'],'op':'in','values':['装管反'],'caseSensitive':True}]})
         self.assertEqual(drill['quantity'], groups['装管']['issues'][0]['quantity'])
         self.assertEqual([(r['file'],r['row']) for r in drill['details']], [('all.xlsx',5)])
         partial = analysis.analyze(self.db, source, None, {**query,'end':'2026-09-20'})
         self.assertFalse(partial['breakdown']['comparable'])
         self.assertIsNone(partial['comparison']['change'])
         self.assertIsNone(partial['trend'][-1]['quantity'])
+
+    def test_drill_details_keep_mapped_judgment_times_and_business_day_filters(self):
+        self.workbook(self.folder / 'judgments.xlsx', [
+            ['判定时间', '责任工序', '判定原因', '数量', '工单号'],
+            [datetime(2026, 11, 10, 6, 59, 59), '装管', '装管反', 90, 'WO-000'],
+            [datetime(2026, 11, 10, 7, 0), '装管', '装管反', 2, 'WO-001'],
+            [datetime(2026, 11, 11, 6, 59, 59), '装管', '装管反', 3, 'WO-002'],
+            [datetime(2026, 11, 11, 7, 0), '装管', '装管反', 80, 'WO-003'],
+            [datetime(2026, 11, 10, 8, 0), '剪线', '装管反', 70, 'WO-004'],
+            [datetime(2026, 11, 10, 9, 0), '装管', 'PIN孔堵', 60, 'WO-005'],
+        ])
+        source = self.source(self.folder)
+        fields = {column['label']: column['id'] for column in source['columns']}
+        source['mapping']['date'] = fields['判定时间']
+        imported = store.import_files(self.db, source)
+        self.assertEqual((imported['errors'], imported['importedRows']), (0, 6))
+
+        filters = [
+            {'field': fields[label], 'op': 'in', 'values': [choice], 'caseSensitive': True}
+            for label, choice in [('判定时间', '2026-11-10'), ('责任工序', '装管'), ('判定原因', '装管反')]
+        ]
+        query = {
+            'range': 'custom', 'start': '2026-11-10', 'end': '2026-11-10',
+            'filters': filters, 'sort': {'field': fields['工单号'], 'direction': 'asc'}, 'pageSize': 25,
+        }
+        result = service.handle(self.db, {
+            'action': 'analyze', 'config': {'sources': [source]}, 'sourceId': source['id'],
+            'query': query, 'page': 1,
+        })
+        self.assertEqual((result['recordCount'], result['quantity']), (2, 5))
+        self.assertEqual([point['quantity'] for point in result['trend']], [5])
+        self.assertEqual([
+            (row['date'], row['values'][fields['判定时间']], row['values'][fields['工单号']])
+            for row in result['details']
+        ], [
+            ('2026-11-10', '2026-11-10 07:00:00', 'WO-001'),
+            ('2026-11-10', '2026-11-11 06:59:59', 'WO-002'),
+        ])
+
+    def test_chart_group_details_respect_original_filters_and_exact_group_keys(self):
+        long_group = 'A' * 550
+        self.workbook(self.folder / 'chart.xlsx', [
+            ['判定时间', '责任工序', '判定原因', '数量', '工单号'],
+            [datetime(2026, 11, 10, 6, 59, 59), '装管', long_group, 90, 'WO-000'],
+            *[[datetime(2026, 11, 11, 6, i), '装管', long_group, 1, f'WO-{i+1:03d}']
+              for i in range(26)],
+            [datetime(2026, 11, 10, 8), '装管', long_group.lower(), 80, 'WO-050'],
+            [datetime(2026, 11, 11, 7), '装管', long_group, 90, 'WO-051'],
+            [datetime(2026, 11, 10, 8), '剪线', long_group, 90, 'WO-052'],
+            [datetime(2026, 11, 10, 8), '装管', '装管反', 3, 'WO-053'],
+            [datetime(2026, 11, 10, 8), '装管', None, 2, 'WO-054'],
+        ])
+        source = self.source(self.folder)
+        fields = {column['label']: column['id'] for column in source['columns']}
+        source['mapping']['date'] = fields['判定时间']
+        # Group by a raw column so the source's independent defect mapping may still be filled.
+        source['mapping']['defect'] = fields['责任工序']
+        imported = store.import_files(self.db, source)
+        self.assertEqual((imported['errors'], imported['importedRows']), (0, 32))
+        query = {
+            'range': 'custom', 'start': '2026-11-10', 'end': '2026-11-10',
+            'filters': [{'field': fields['责任工序'], 'op': 'in', 'values': ['装管'],
+                         'caseSensitive': True}] * 20,
+            'dimension': fields['判定原因'],
+            'sort': {'field': fields['工单号'], 'direction': 'asc'}, 'pageSize': 25,
+        }
+        args = {'action': 'analyze', 'config': {'sources': [source]},
+                'sourceId': source['id'], 'query': query, 'period': 'day'}
+        base = service.handle(self.db, args)
+        expected = {point['key']: (point['rows'], point['quantity']) for point in base['points']}
+        self.assertEqual(expected[long_group], (26, 26))
+        self.assertEqual(expected[''], (1, 2))
+        page_one = service.handle(self.db, {**args, 'chartGroup': long_group})
+        page_two = service.handle(self.db, {**args, 'chartGroup': long_group, 'page': 2})
+        self.assertEqual((page_one['recordCount'], page_one['quantity'], page_one['page'], page_one['pages']),
+                         (26, 26, 1, 2))
+        self.assertEqual(page_one['revision'], base['revision'])
+        self.assertEqual(len(page_one['details']), 25)
+        self.assertEqual(page_two['page'], 2)
+        last, = page_two['details']
+        self.assertEqual((last['date'], last['values'][fields['判定时间']], last['values'][fields['工单号']]),
+                         ('2026-11-10', '2026-11-11 06:25:00', 'WO-026'))
+        blank = service.handle(self.db, {**args, 'chartGroup': ''})
+        self.assertEqual((blank['recordCount'], blank['quantity']), expected[''])
+        self.assertEqual(blank['details'][0]['values'][fields['工单号']], 'WO-054')
+        with self.assertRaisesRegex(ValueError, '明细分类无效'):
+            service.handle(self.db, {**args, 'chartGroup': None})
+
+    def test_responsibility_breakdown_shows_reasons_without_guessing_generic_process(self):
+        self.workbook(self.folder/'all.xlsx', [['日期','Process Type In Charge','判定原因','数量'],
+            ['2026-09-19','MPO','装管反',7], ['2026-09-19','MMC','装管反',3],
+            ['2026-09-19','MMC','断裂',9]])
+        source = self.source(self.folder)
+        store.import_files(self.db, source)
+        report = analysis.analyze(self.db, source, None, {'range':'all','filters':[]})
+        result = report['breakdown']
+        self.assertEqual(result['groups'], [])
+        self.assertEqual(result['missingFields'], ['责任工序'])
+        self.assertEqual([(reason['key'], reason['quantity']) for reason in result['reasons']],
+                         [('装管反',10),('断裂',9)])
+
+    def test_responsibility_fields_follow_explicit_business_roles(self):
+        labels = ['报告人', '产品类型', 'Workflow Step In Charge', '特殊责任列', '责任人', '特殊判定列']
+        ids = {name:tabular.column_id(name, 1) for name in labels}
+        source = {'id':'source','kind':'defects','columns':[{'id':key,'label':name} for name,key in ids.items()],
+                  'mapping':{'process':ids['产品类型'],'employee':ids['报告人']}}
+        config = {'dailyReports':{'source':{'reportBuilder':{'processField':ids['特殊责任列']}}}}
+        self.assertEqual(responsibility_fields.resolve(source, config, {
+            '责任人':ids['报告人'], '责任工序':ids['产品类型'], '判定原因':ids['特殊判定列'],
+        }), {'employee':ids['责任人'],'process':ids['特殊责任列'],'reason':ids['特殊判定列']})
+        self.assertEqual(responsibility_fields.resolve(source, {}, {
+            '责任工序':ids['产品类型'],
+        })['process'], ids['Workflow Step In Charge'])
     def test_home_drill_uses_published_source_and_previous_date(self):
         self.workbook(self.folder/'published.xlsx', [['日期','工序','不良项','数量','责任站点'],
             ['2026-11-01','装管','装管反',5,'站点A'], ['2026-11-01','测试','装管反',99,'站点B'],

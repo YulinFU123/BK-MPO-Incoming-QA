@@ -88,11 +88,11 @@
   white-space: nowrap;
   -webkit-app-region: no-drag;
 }
-.wm-button:hover {
+.wm-button:hover:enabled {
   background: #e7f2ff;
   border-color: #9ac7ff;
 }
-.wm-button:active {
+.wm-button:active:enabled {
   background: #dcecff;
 }
 .wm-button.danger { color: var(--danger, #b42318); }
@@ -104,8 +104,9 @@
 }
 .wm-button:disabled {
   opacity: 0.55;
-  cursor: wait;
+  cursor: not-allowed;
 }
+.workspace-manager[aria-busy='true'] .wm-button:disabled { cursor: progress; }
 .wm-button.primary,
 .wm-button.chosen {
   background: #087dff;
@@ -271,7 +272,7 @@
   text-align: center;
   gap: 7px;
   justify-content: center;
-  min-height: 310px;
+  min-height: 210px;
 }
 .wm-create-card h2 {
   font-size: 17px;
@@ -282,22 +283,11 @@
   color: var(--wm-muted);
   font-size: 11px;
 }
-.wm-create-card > .wm-button:not(.wm-big-plus) {
+.wm-create-card > .wm-button {
   justify-content: start;
   text-align: left;
   background: #fbfdff;
   padding: 11px;
-}
-.wm-big-plus {
-  margin: 8px auto;
-  width: 62px;
-  height: 62px;
-  border: 0;
-  background: #e8f3ff;
-  color: #087dff;
-  font-size: 40px;
-  border-radius: 50%;
-  font-weight: 300;
 }
 .wm-quick {
   display: flex;
@@ -333,6 +323,27 @@
   font-size: 11px;
   color: var(--wm-muted);
   padding-left: 8px;
+}
+.wm-utility-disclosure {
+  display: flex;
+  flex-basis: 100%;
+  color: var(--text);
+}
+.wm-utility-disclosure summary {
+  width: fit-content;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.wm-utility-disclosure summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.wm-utility-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 3px 0 0 12px;
 }
 .wm-detail {
   border: 1px solid #d8e9fc;

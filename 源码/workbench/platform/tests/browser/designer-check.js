@@ -173,7 +173,7 @@
       await set('designHeight', '8');
       await set('designText', 'QA复核');
       await set('designTextColor', '#333333');
-      await toggle('designBold', true);
+      await set('designFontWeight', '700');
       const t = svg().querySelector(`[data-element-id="${fixedId}"] text`);
       if (!t || t.textContent !== 'QA复核' || t.getAttribute('font-weight') !== '700')
         throw Error('固定文字没有生效');

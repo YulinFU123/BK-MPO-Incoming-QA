@@ -99,12 +99,13 @@ test('SVG text is escaped, print has exact A4 size and only internal vectors', (
   assert.match(render.printHtml(p), /size:297mm 210mm/);
   assert.match(render.printHtml(p), /margin:0/);
 });
-test('PNG writer produces bounded square RGB QR with standard headers', () => {
+test('PNG writer produces bounded square RGBA QR with standard headers', () => {
   const matrix = render.matrix('X-001'),
     bytes = png(matrix);
   assert.equal(bytes.readUInt32BE(0), 0x89504e47);
   assert.equal(bytes.readUInt32BE(16), (matrix.length + 8) * 12);
   assert.equal(bytes.readUInt32BE(16), bytes.readUInt32BE(20));
+  assert.equal(bytes[25], 6);
 });
 test('ZIP CRC unicode entries and DOS dates are compatible with existing bounded reader', () => {
   const bytes = zip([

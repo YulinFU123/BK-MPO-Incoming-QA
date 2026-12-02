@@ -1,6 +1,7 @@
 'use strict';
 const { effectivePreference, choose } = require('../domain/home-source');
 const { PlatformError } = require('../domain/errors');
+const { strictISODate } = require('../domain/validation');
 function createHomeOverview({ readRecords, readBI, session, workspaceMode = () => 'auto' }) {
   return async (input) => {
     if (
@@ -10,10 +11,16 @@ function createHomeOverview({ readRecords, readBI, session, workspaceMode = () =
       Object.keys(input).some(
         (k) => !['query', 'preference', 'allDates', 'exportRows', 'biFilter', 'biRange', 'biPeriod'].includes(k),
       ) ||
+      !input.query ||
+      typeof input.query !== 'object' ||
+      Array.isArray(input.query) ||
+      (input.query.periodOverview !== undefined && typeof input.query.periodOverview !== 'boolean') ||
+      (input.query.followSharedAnalysis !== undefined && typeof input.query.followSharedAnalysis !== 'boolean') ||
       (input.exportRows !== undefined && typeof input.exportRows !== 'boolean') ||
       (input.allDates !== undefined && typeof input.allDates !== 'boolean')
     )
       throw new PlatformError('INVALID_QUERY', '首页数据范围无效。');
+    if (input.query.periodAnchor !== undefined) strictISODate(input.query.periodAnchor);
     if (
       input.biFilter &&
       (typeof input.biFilter !== 'object' ||

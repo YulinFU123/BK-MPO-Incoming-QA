@@ -7,13 +7,13 @@ const state = require('../domain/module-state');
 const createClient = require('../desktop/app/module-state-client');
 const createUI = require('../desktop/app/guide-ui')(model, createClient);
 
-test('all 33 pages, 9 existing actions and 10 specific tools have real read-only instructions', () => {
+test('all 33 pages, 9 existing actions and 11 specific tools have real read-only instructions', () => {
   const expected = [
     ...navigation.routes.map((x) => x.id),
     ...navigation.actions.map((x) => 'action:' + x.id),
   ];
-  assert.equal(model.all.length, 52);
-  assert.equal(new Set(model.all.map((x) => x.id)).size, 52);
+  assert.equal(model.all.length, 53);
+  assert.equal(new Set(model.all.map((x) => x.id)).size, 53);
   for (const id of expected) assert.ok(model.get(id), id);
   for (const guide of model.all) {
     assert.ok(guide.steps.length >= 3);
@@ -97,8 +97,8 @@ function harness(options = {}) {
   const api = async (method, value) => {
     calls.push({ method, value: structuredClone(value) });
     if (method === 'readModuleState') {
-      if (value.module === 'guides')
-        return { data: options.legacy || model.defaults(), revision: 1, corrupt: false };
+      if (value.module !== 'guides-v4')
+        return { data: options.legacy?.[value.module] || model.defaults(), revision: 1, corrupt: false };
       if (options.deferRead)
         await new Promise((resolve) => {
           releaseRead = resolve;
@@ -111,7 +111,7 @@ function harness(options = {}) {
       };
     }
     assert.equal(value.address.scope, 'global');
-    assert.equal(value.address.module, 'guides-v3');
+    assert.equal(value.address.module, 'guides-v4');
     assert.equal(value.expectedRevision, revision);
     if (method === 'saveModuleState') {
       if (control.failSave) throw Error('synthetic save failure');
@@ -128,6 +128,7 @@ function harness(options = {}) {
     beforeOpen: async () => lifecycle.push('hidden'),
     afterClose: () => lifecycle.push('restored'),
     context: () => 'legacy-entry',
+    allowed: options.allowed,
     onError: (error) => errors.push(error.message),
     document: doc,
   });
@@ -154,6 +155,44 @@ function harness(options = {}) {
     },
   };
 }
+test('default help opens task choices, keeps the full list available, and filters by workspace', async () => {
+  const h = harness({
+    allowed: (id) => id.startsWith('bi-') && !navigation.getRoute(id)
+      ? navigation.allows('bi-center', 'bi')
+      : !navigation.getRoute(id) || navigation.allows(id, 'bi'),
+  });
+  await h.ui.open();
+  const chooser = h.all().find((node) => node.className === 'guide-goals');
+  const details = h.all().find((node) => node.className === 'guide-layout');
+  assert.equal(chooser.hidden, false);
+  assert.equal(details.hidden, true);
+  assert.ok(h.button('把产量 Excel 加进来'));
+  assert.ok(h.button('制作和打印标签'));
+  assert.ok(!h.button('登记一条不良'));
+  assert.deepEqual(h.state().progress, {});
+  h.button('把产量 Excel 加进来').click();
+  assert.equal(chooser.hidden, true);
+  assert.equal(details.hidden, false);
+  assert.ok(h.all().some((n) => n.tagName === 'h4' && n.textContent === '选产量文件'));
+  h.button('下一步').click();
+  h.button('选择其他任务').click();
+  assert.equal(chooser.hidden, false);
+  h.button('查看全部功能引导').click();
+  assert.equal(details.hidden, false);
+  assert.equal(h.doc.focused.type, 'search');
+  h.button('选择其他任务').click();
+  h.button('退出引导').click();
+  await h.ui.flush();
+  assert.deepEqual(h.state().progress, { 'bi-production-import': { status: 'paused', step: 1 } });
+});
+
+test('opening and leaving only the task choices does not mark any guide as started', async () => {
+  const h = harness();
+  await h.ui.open();
+  h.button('退出引导').click();
+  await h.ui.flush();
+  assert.deepEqual(h.state().progress, {});
+});
 test('import demonstration advances, pauses, restarts, and only writes guide progress', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();
@@ -307,14 +346,14 @@ test('library search does not navigate or interrupt current guide and cannot ope
 });
 test('an expanded guide catalog imports old learning progress read-only into a separate namespace', async () => {
   const old = model.mark(model.defaults(), 'legacy-entry', 'paused', 2);
-  const h = harness({ legacy: old });
+  const h = harness({ legacy: { 'guides-v3': old } });
   await h.ui.open('legacy-entry');
   assert.ok(h.all().some((n) => n.textContent === '第 3 步，共 5 步'));
   await h.ui.flush();
   assert.deepEqual(h.state().progress['legacy-entry'], old.progress['legacy-entry']);
   const writes = h.calls.filter((x) => x.method === 'saveModuleState');
   assert.ok(writes.length);
-  assert.ok(writes.every((x) => x.value.address.module === 'guides-v3'));
+  assert.ok(writes.every((x) => x.value.address.module === 'guides-v4'));
   h.ui.close();
   await h.ui.flush();
 });

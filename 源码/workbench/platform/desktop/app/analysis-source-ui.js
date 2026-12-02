@@ -5,20 +5,27 @@ window.renderAnalysisSources = (
     config,
     draft,
     inspection,
+    simpleProduction,
+    loadProductionDay,
+    showAdvancedProduction,
+    showSimpleProduction,
+    productionSheets,
     files,
     importHistory = null,
     loadImportHistory,
     changeImportBatch,
-    onImportGuide,
     markGuide,
+    onMappingConfirmed,
     calendarRule = window.AnalysisCalendar.ruleDefaults(),
     updateCalendar,
     recommend,
+    applyProductionMapping,
     useJudgmentDate,
     updateColumns,
     update: notifyUpdate,
     select,
     newSource,
+    changeProductionMode,
     pick,
     scan,
     inspect,
@@ -87,20 +94,45 @@ window.renderAnalysisSources = (
   }
   const update = (key, value) => {
     draft = { ...draft, [key]: value };
-    notifyUpdate(key, value);
+    const updated = notifyUpdate(key, value);
     updateDateHint();
     refreshColumnLocks();
+    return updated;
   };
   const model = window.AnalysisStudio;
+  const columnLetter = (index) => {
+    let name = '';
+    for (let position = index + 1; position > 0; position = Math.floor((position - 1) / 26)) {
+      name = String.fromCharCode(65 + (position - 1) % 26) + name;
+    }
+    return name;
+  };
   const columnName = (column) => {
     const original = inspection?.columns.find((c) => c.id === column.id);
-    if (Number.isInteger(original?.index)) {
-      let index = original.index + 1, name = '';
-      while (index) { index--; name = String.fromCharCode(65 + index % 26) + name; index = Math.floor(index / 26); }
-      return `${column.label} · ${name}列`;
-    }
+    if (Number.isInteger(original?.index)) return column.label + ' · ' + columnLetter(original.index) + '列';
     const matching = draft.columns.filter((c) => c.label === column.label);
     return column.label + (matching.length > 1 ? `（同名第${matching.findIndex((c) => c.id === column.id) + 1}列）` : '');
+  };
+  const monthlyProductionReview = () => {
+    const hint = inspection?.productionHints?.monthlyTracking;
+    if (draft?.kind !== 'production' || hint?.recognized !== true ||
+        hint.sheet !== inspection.sheet || !Number.isInteger(inspection.headerRow) || inspection.headerRow < 1)
+      return null;
+    const specs = [
+      ['date', hint.dateColumn, /^日期$/],
+      ['process', hint.processColumn, /^在制工序$/],
+      ['shift', hint.shiftColumn, /^班次$/],
+      ['quantity', hint.quantityColumn, /^当日产能(?:[（(]有公式[）)])?$/],
+    ];
+    const rows = [];
+    for (const [role, id, pattern] of specs) {
+      const column = inspection.columns.find((item) => item.id === id);
+      if (!column || !Number.isInteger(column.index) || inspection.columns[column.index]?.id !== id || !pattern.test(column.label.replace(/\s+/g, '')) ||
+          !draft.columns.some((item) => item.id === id)) return null;
+      rows.push({ role, id, column, letter: columnLetter(column.index) });
+    }
+    return { rows, hint, request: { sheet: inspection.sheet, headerRow: inspection.headerRow,
+      mapping: { ...draft.mapping, ...Object.fromEntries(rows.map(({ role, id }) => [role, id])) } } };
   };
   const el = (tag, text, cls) => {
     const n = document.createElement(tag);
@@ -118,15 +150,25 @@ window.renderAnalysisSources = (
     const wrap = el('label', label, 'lab-field'),
       n = el('input');
     n.type = type;
+    n.setAttribute('aria-label', label);
     n.value = value;
     n.onchange = () => fn(type === 'number' ? Number(n.value) : n.value);
     wrap.append(n);
     return wrap;
   };
+  const excelPathField = (value, fn) => {
+    const field = input('Excel 文件完整路径', value, fn), editor = field.lastChild;
+    editor.oninput = editor.onchange;
+    editor.maxLength = 4096;
+    editor.spellcheck = false;
+    editor.placeholder = '例如 \\\\服务器\\共享\\产量.xlsx';
+    return field;
+  };
   const choice = (label, values, value, fn) => {
     const wrap = el('label', label, 'lab-field'),
       n = el('select');
     for (const [id, text] of values) n.add(new Option(text, id));
+    n.setAttribute('aria-label', label);
     n.value = value;
     n.onchange = () => fn(n.value);
     wrap.append(n);
@@ -141,15 +183,234 @@ window.renderAnalysisSources = (
     wrap.append(n, el('span', label));
     return wrap;
   };
+  function appendProductionDay(panel) {
+    if (!draft?.confirmed || draft.kind !== 'production' || !loadProductionDay) return;
+    const sourceId = draft.id;
+    const review = el('details', undefined, 'lab-options');
+    review.append(el('summary', '按日核对工序产量'));
+    const controls = el('div'), result = el('div', undefined, 'lab-table-scroll');
+    const status = el('p', '', 'lab-muted');
+    status.setAttribute('role', 'status');
+    review.append(controls, status, result);
+    panel.append(review);
+    let request = 0;
+    async function read(day) {
+      const ticket = ++request;
+      result.replaceChildren();
+      status.textContent = '正在读取已导入的产量…';
+      try {
+        const data = await loadProductionDay(sourceId, day);
+        if (ticket !== request || !review.isConnected) return;
+        if (!day) {
+          const dates = data.dates.slice().reverse();
+          controls.replaceChildren(choice('产量日期', [['', '请选择日期'], ...dates.map(d => [d, d])], '',
+            (value) => read(value)));
+          status.textContent = dates.length ? '' : '请先导入这张产量表。';
+          return;
+        }
+        const table = el('table', undefined, 'lab-production-start-review');
+        const head = el('thead'), headings = el('tr'), rows = el('tbody');
+        for (const label of ['在制工序', '白班', '晚班', '合计']) headings.append(el('th', label));
+        head.append(headings);
+        const amount = value => value == null ? '待补' : value.toLocaleString('zh-CN');
+        for (const item of data.rows) {
+          const tr = el('tr');
+          tr.append(el('th', item.process), el('td', amount(item.day)), el('td', amount(item.night)),
+            el('td', item.note || amount(item.total)));
+          rows.append(tr);
+        }
+        table.append(head, rows);
+        result.append(table);
+        status.textContent = day + ' · ' + data.rows.length + ' 道工序';
+      } catch (error) {
+        if (ticket === request && review.isConnected) status.textContent = error.message;
+      }
+    }
+    review.ontoggle = () => {
+      if (review.open) { controls.replaceChildren(); read(); }
+      else request++;
+    };
+  }
+  function appendProductionPaste(panel, flow) {
+    const box = el('details', undefined, 'lab-options');
+    box.append(el('summary', '粘贴产量表'));
+    box.open = flow.pasted;
+    const input = el('textarea');
+    input.setAttribute('aria-label', '产量表文字');
+    input.rows = 5;
+    input.maxLength = 500000;
+    input.placeholder = '连同表头复制日期、在制工序、班次和当日产能，再粘贴到这里。';
+    const status = el('p', '', 'lab-muted'), list = el('div', undefined, 'lab-table-scroll');
+    list.style.maxHeight = '20rem';
+    list.style.overflow = 'auto';
+    status.setAttribute('role', 'status');
+    let ticket = 0, preview;
+    const confirm = btn('确认导入粘贴产量', () => {
+      if (preview) return flow.importPaste(input.value, preview);
+    }, true);
+    confirm.disabled = true;
+    const check = btn('识别并预览', async () => {
+      const current = ++ticket;
+      confirm.disabled = true;
+      check.disabled = true;
+      status.textContent = '正在识别…';
+      try {
+        const data = await flow.previewPaste(input.value);
+        if (current !== ticket || !box.isConnected) return;
+        preview = data;
+        const table = el('table', undefined, 'lab-production-start-review'), head = el('tr');
+        for (const label of ['日期', '在制工序', '班次', '当日产能']) head.append(el('th', label));
+        table.append(head);
+        for (const row of data.rows.slice(0, 100)) {
+          const tr = el('tr');
+          for (const cell of row) tr.append(el('td', cell == null ? '待补' : String(cell)));
+          table.append(tr);
+        }
+        list.replaceChildren(table);
+        const days = new Set(data.rows.map(r => r[0])).size;
+        const absent = data.rows.filter(r => r[3] == null).length;
+        status.textContent = days + ' 个日期，' + data.rows.length + ' 条班次产量' +
+          (absent ? '，' + absent + ' 条待补' : '') +
+          (data.changed ? '。已有 ' + data.changed + ' 条同日期、同工序、同班次的产量将更新' : '') +
+          (data.rows.length > 100 ? '。下方预览前 100 条。' : '。');
+        confirm.disabled = false;
+      } catch (error) {
+        if (current === ticket && box.isConnected) status.textContent = error.message;
+      } finally {
+        if (current === ticket && box.isConnected) check.disabled = false;
+      }
+    });
+    check.disabled = true;
+    input.oninput = () => {
+      ticket++;
+      preview = null;
+      confirm.disabled = true;
+      check.disabled = !input.value.trim();
+      list.replaceChildren();
+      status.textContent = '';
+    };
+    box.append(input, check, status, list, confirm);
+    panel.append(box);
+  }
+  const renderSimpleProduction = (panel, flow) => {
+    if (flow.pasted) {
+      panel.append(el('h3', '粘贴产量'));
+      appendProductionPaste(panel, flow);
+      return;
+    }
+    const { step, chooseFile, chooseSheet, changeSheet, next, fileName, sheet, gaps, importStatus, resume } = flow;
+    const content = {
+      chooseFile: [1, '选择产量文件', '产量是实际做了多少件。软件用它和不良数一起计算不良率。'],
+      chooseSheet: [2, '选择工作表', '工作表是 Excel 底部的标签。请选择包含每天实际产量的那张表。'],
+      review: [3, '检查要导入的数据', '看一眼这四项和 Excel 是否对得上。正确就导入。'],
+      refresh: [null, '更新产量', '同一份 Excel 更新后，点刷新即可读入最新数据。'],
+    }[step];
+    const [number, title, explanation] = content;
+    const header = el('header', undefined, 'lab-production-start-heading');
+    if (number) header.append(el('p', '第 ' + number + ' 步，共 3 步', 'lab-muted'));
+    header.append(el('h3', title), el('p', explanation));
+    panel.className += ' lab-production-start';
+    panel.append(header);
+    if (fileName || sheet) {
+      const context = el('dl', undefined, 'lab-production-start-file');
+      if (fileName) context.append(el('dt', '文件'), el('dd', fileName));
+      if (sheet) context.append(el('dt', '工作表'), el('dd', sheet));
+      panel.append(context);
+    }
+    const alternatives = [];
+    let main;
+    switch (step) {
+      case 'chooseFile': {
+        main = resume ? btn('继续读取产量文件', resume, true) : btn('选择产量 Excel', chooseFile, true);
+        if (resume) alternatives.push(btn('更换文件', chooseFile));
+        panel.append(el('p', '可以选本机、公司共享盘或 OneDrive 同步目录里的 Excel。', 'lab-muted'));
+        const paste = el('details', undefined, 'lab-options');
+        paste.open = Boolean(flow.location && !resume);
+        const path = excelPathField(flow.location, (value) => { read.disabled = !value.trim(); });
+        const editor = path.lastChild;
+        const read = btn('读取文件', () => flow.readPath(editor.value));
+        read.disabled = !editor.value.trim();
+        editor.onkeydown = (event) => {
+          if (event.key !== 'Enter' || event.isComposing || read.disabled) return;
+          event.preventDefault();
+          flow.readPath(editor.value);
+        };
+        paste.append(el('summary', '粘贴共享文件路径'), path, read,
+          el('p', '从资源管理器中复制 Excel 的文件路径。网页共享链接请向文件所有者确认是否开放同步或共享盘访问。', 'lab-muted'));
+        if (flow.openDailyProduction) paste.append(
+          el('p', '如果只有在线查看权限，可为每日导表填入已获准记录的实际产量。', 'lab-muted'),
+          btn('打开每日导表配置', flow.openDailyProduction));
+        panel.append(paste);
+        if (flow.previewPaste) appendProductionPaste(panel, flow);
+        break;
+      }
+      case 'chooseSheet': {
+        let selected = sheet || '';
+        const options = [...new Set(flow.sheets || [])];
+        main = btn('使用这张工作表', () => chooseSheet(selected), true);
+        main.disabled = !options.includes(selected);
+        const field = choice('工作表', [['', '请选择工作表'], ...options.map((name) => [name, name])],
+          selected, (value) => {
+            selected = value;
+            main.disabled = !selected;
+          });
+        field.lastChild.id = 'labProductionSheet';
+        panel.append(field);
+        alternatives.push(btn('更换文件', chooseFile));
+        break;
+      }
+      case 'review': {
+        const mapping = flow.mapping || [];
+        const table = el('table', undefined, 'lab-production-start-review'),
+          head = el('thead'), headings = el('tr'), rows = el('tbody');
+        for (const text of ['要读的数据', 'Excel 中的位置']) {
+          const column = el('th', text);
+          column.scope = 'col';
+          headings.append(column);
+        }
+        head.append(headings);
+        for (const { label, column, example } of mapping) {
+          const row = el('tr'), key = el('th', label), value = el('td', column || '没找到');
+          key.scope = 'row';
+          if (example) value.append(el('div', '例如 ' + example, 'lab-muted'));
+          row.append(key, value);
+          rows.append(row);
+        }
+        table.append(head, rows);
+        panel.append(table);
+        const incomplete = mapping.length !== 4 || mapping.some(({ column }) => !column);
+        const allowPending = Number.isSafeInteger(gaps) && gaps > 0;
+        if (incomplete) panel.append(el('p', '有些列需要你来选。打开「手动设置」指定后，再导入。',
+          'lab-date-mapping-note'));
+        else if (allowPending) panel.append(el('p', '有 ' + gaps + ' 行产量未填写，会标为待补。',
+          'lab-date-mapping-note'));
+        main = btn(allowPending ? '导入已填写的产量' : '确认并导入', () => next(allowPending), true);
+        main.disabled = incomplete;
+        if (changeSheet) alternatives.push(btn('返回选工作表', changeSheet));
+        break;
+      }
+      case 'refresh':
+        main = btn('刷新产量', () => next(false), true);
+        if (importStatus) {
+          const status = el('p', importStatus, 'lab-date-mapping-note');
+          status.setAttribute('role', 'status');
+          panel.append(status);
+        }
+        break;
+    }
+    const footer = el('div', undefined, 'lab-production-start-actions');
+    footer.append(main, ...alternatives);
+    if (showAdvancedProduction) footer.append(btn('手动设置', showAdvancedProduction));
+    panel.append(footer);
+  };
   root.replaceChildren();
   const layout = el('div', undefined, 'lab-source-layout'),
     library = el('aside', undefined, 'lab-source-list'),
     body = el('section', undefined, 'lab-source-editor');
   library.append(
     el('h3', '数据源'),
-    markGuide(btn('添加BI文件夹', () => newSource('defects'), true), 'source'),
-    btn('导入实操引导', onImportGuide),
-    btn('添加产量文件夹', () => newSource('production')),
+    markGuide(btn('添加BI文件夹', () => newSource('defects'), !simpleProduction), 'source'),
+    btn('添加产量来源', () => newSource('production')),
   );
   for (const source of config.sources) {
     const b = btn(source.name + ' · ' + (source.kind === 'production' ? '产量' : '不良'), () =>
@@ -159,7 +420,7 @@ window.renderAnalysisSources = (
     library.append(source.kind === 'defects' ? markGuide(b, 'source') : b);
   }
   library.append(
-    el('p', '扩展负责下载。平台只读取你指定目录的XLSX/CSV，不操作公司网页。', 'lab-muted'),
+    el('p', 'BI 从下载目录读取。产量可以绑定一份 Excel 或从文件夹读取。', 'lab-muted'),
   );
   const maintenance = el('details', undefined, 'lab-options');
   maintenance.append(
@@ -172,37 +433,77 @@ window.renderAnalysisSources = (
   root.append(layout);
   if (!draft) {
     body.append(
-      el('h3', '先添加一个下载文件夹'),
+      el('h3', '先添加数据源'),
       el(
         'p',
-        '添加BI文件夹后识别表头，确认字段，再导入。产量文件夹按日期＋工序＋班次匹配。',
+        '要看哪里出了问题，添加 BI 文件。要算不良率，再添加产量。',
         'lab-muted',
       ),
     );
     return;
   }
+  if (simpleProduction) {
+    renderSimpleProduction(body, simpleProduction);
+    if (simpleProduction.step === 'refresh') appendProductionDay(body);
+    return;
+  }
   body.append(el('h3', draft.kind === 'production' ? '产量数据源' : 'BI不良数据源'));
-  const basics = el('div', undefined, 'lab-fields');
+  const singleFile = Object.hasOwn(draft, 'filePath');
+  if (singleFile && showSimpleProduction) body.append(btn('返回简单导入', showSimpleProduction));
+  const fileResults = [];
+  const worksheetChoices = productionSheets || inspection?.sheets || [];
+  const needsWorksheet = draft.kind === 'production' && !draft.sheet &&
+    (singleFile || worksheetChoices.length > 1 || inspection?.productionHints?.monthlyTracking?.recognized);
+  const monthlyReview = monthlyProductionReview();
+  let sheetControl = null, sheetHint = null;
+  if (draft.kind === 'production') body.append(choice(
+    '产量来源类型',
+    [['file', '单个 Excel 文件'], ['folder', '文件夹（Excel / CSV）']],
+    singleFile ? 'file' : 'folder',
+    changeProductionMode,
+  ));
+  const basics = el('div', undefined, 'lab-fields lab-source-basics');
+  const pathField = singleFile
+    ? excelPathField(draft.filePath, (v) => {
+      const filePath = v.trim().replace(/^"(.*)"$/, '$1').trim();
+      if (filePath === draft.filePath) return;
+      update('filePath', filePath);
+      // Keep the path and action buttons in place while invalidating the previous preview.
+      for (const node of fileResults.splice(0)) node.remove();
+      sheetControl.disabled = true;
+      if (sheetHint) sheetHint.textContent = '文件路径已改变。请点「识别文件表头」读取这份文件的工作表。';
+    })
+    : input('文件夹路径（可直接粘贴）', draft.folder, (v) => update('folder', v));
+  const pathActions = el('div', undefined, 'lab-config-actions lab-source-path-actions');
+  pathActions.append(...(singleFile
+    ? [btn('选择 Excel', pick)]
+    : [markGuide(btn('选择文件夹', pick), 'folder'), markGuide(btn('扫描文件', scan), 'scan')]));
   basics.append(
     input('名称', draft.name, (v) => update('name', v)),
-    markGuide(input('文件夹路径（可直接粘贴）', draft.folder, (v) => update('folder', v)), 'folder'),
-    markGuide(btn('选择文件夹', pick), 'folder'),
-    markGuide(btn('扫描文件', scan), 'scan'),
+    pathField,
+    pathActions,
   );
   body.append(basics);
+  if (singleFile) body.append(el('p',
+    '支持本机、公司共享盘和已同步的 OneDrive 文件。请从资源管理器中复制所在 Excel 的完整路径。',
+    'lab-muted'));
   const structure = el('div', undefined, 'lab-fields');
+  const worksheet = choice(
+    '工作表',
+    [
+      ['', draft.kind === 'production' && worksheetChoices.length ? '请选择产量工作表' : '自动选择最匹配表'],
+      ...[...new Set([...worksheetChoices, draft.sheet].filter(Boolean))].map((name) => [name, name]),
+    ],
+    draft.sheet,
+    (v) => update('sheet', v),
+  );
+  sheetControl = worksheet.lastChild;
+  if (draft.kind === 'production') {
+    sheetControl.id = 'labProductionSheet';
+    sheetControl.setAttribute('aria-describedby', 'labProductionSheetHint');
+  }
   structure.append(
-    choice(
-      '工作表',
-      [
-        ['', '自动选择最匹配表'],
-        ...[...new Set([draft.sheet, ...(inspection?.sheets || [])].filter(Boolean))].map(
-          (name) => [name, name],
-        ),
-      ],
-      draft.sheet,
-      (v) => update('sheet', v),
-    ),
+    worksheet,
     input('表头行，0自动', draft.headerRow, (v) => update('headerRow', v), 'number'),
     choice(
       '日期解释',
@@ -220,10 +521,26 @@ window.renderAnalysisSources = (
       ? [input('业务日切时点（小时）', draft.cutoff, (v) => update('cutoff', v), 'number')]
       : []),
   );
+  const identifyLabel = singleFile ? '识别文件表头' : '识别最新文件表头';
   body.append(
     structure,
-    markGuide(btn('识别最新文件表头', () => inspect(''), true), 'inspect'),
+    markGuide(btn(identifyLabel, () => inspect(''), true), 'inspect'),
   );
+  if (draft.kind === 'production') {
+    let hint = `点「${identifyLabel}」读取工作表列表。${singleFile ? '' : 'CSV 无需选择工作表。'}`;
+    if (draft.sheet && draft.columns.length) {
+      hint = `已固定工作表「${draft.sheet}」；缺少该表时会提示，不会自动读取其他表。`;
+    } else if (draft.sheet) {
+      hint = `已选「${draft.sheet}」。识别表头后可核对并保存；如识别失败，可重试或另选工作表。`;
+    } else if (worksheetChoices.length) {
+      hint = '请在上方「工作表」下拉框中选择要读取的产量表。选中后会自动识别表头。';
+    }
+    sheetHint = el('p', hint, 'lab-date-mapping-note');
+    sheetHint.id = 'labProductionSheetHint';
+    body.append(sheetHint);
+  }
+  const resultStart = body.children.length;
+  if (needsWorksheet && !monthlyReview) return;
   if (inspection) {
     body.append(
       el(
@@ -322,12 +639,50 @@ window.renderAnalysisSources = (
         'lab-date-mapping-note',
       ));
     }
-    if (inspection && recommend && !judgment) body.append(btn(
-      inspection.dateFallback ? '应用 Work Date 与班次设置' : '应用推荐字段与Check Date班次口径',
+    if (draft.kind === 'production' && inspection?.productionHints?.monthlyTracking?.recognized && !monthlyReview)
+      body.append(el('p', '请在导入列中勾选日期、在制工序、班次、当日产能，再核对实际字段。', 'lab-date-mapping-note'));
+    if (monthlyReview) {
+      const review = el('section', undefined, 'lab-production-review');
+      review.append(el('h4', '核对「' + inspection.sheet + '」的产量绑定'),
+        el('p', '按日期、在制工序和班次读取当日产能。日期和工序的纵向合并单元格覆盖同组各行。', 'lab-muted'));
+      const table = el('table'), head = el('thead'), header = el('tr'), rows = el('tbody');
+      ['用途', '实际位置与表头', '原表样例'].forEach((text) => header.append(el('th', text)));
+      head.append(header);
+      for (const { role, id, column, letter } of monthlyReview.rows) {
+        const row = el('tr');
+        row.append(el('td', role === 'quantity' ? '实际产量' : model.labels[role]),
+          el('td', letter + '列 · ' + column.label), el('td', example(id) || '暂无样例，请核对原表'));
+        rows.append(row);
+      }
+      table.append(head, rows);
+      const scroll = el('div', undefined, 'lab-table-scroll');
+      scroll.append(table);
+      const apply = btn('应用 ' + monthlyReview.rows.map((row) => row.letter).join('/') + ' 绑定并固定工作表', () => {
+        if (applyProductionMapping) return applyProductionMapping(monthlyReview.request);
+        return update('mapping', monthlyReview.request.mapping);
+      }, true);
+      apply.disabled = !applyProductionMapping &&
+        (draft.sheet !== monthlyReview.request.sheet || draft.headerRow !== monthlyReview.request.headerRow);
+      review.append(scroll, apply,
+        el('p', '应用只填写当前配置，不会自动确认或导入。请继续核对实际产量未填写时的处理，再勾选核对项并保存来源。', 'lab-muted'));
+      if (inspection.productionHints.formulaNote)
+        review.append(el('p', inspection.productionHints.formulaNote, 'lab-date-mapping-note'));
+      const { formulaBlankRows, emptyQuantityRows, formulaCacheMissingRows } = monthlyReview.hint;
+      if (Number.isInteger(formulaBlankRows) && formulaBlankRows > 0)
+        review.append(el('p', `有 ${formulaBlankRows} 行公式结果为0，但原始良品/不良头数未填写，不能视为已确认的实际零产量。`, 'lab-date-mapping-note'));
+      if (Number.isInteger(emptyQuantityRows) && emptyQuantityRows > 0)
+        review.append(el('p', `另有 ${emptyQuantityRows} 行实际产量为空。可在下方明确选择保留待补充；未补齐的范围不计算不良率。`, 'lab-date-mapping-note'));
+      if (Number.isInteger(formulaCacheMissingRows) && formulaCacheMissingRows > 0)
+        review.append(el('p', `有 ${formulaCacheMissingRows} 行公式缺少可读取的计算结果。请在 Excel 中重新计算并保存，再识别导入。`, 'lab-date-mapping-note'));
+      body.append(review);
+    }
+    if (inspection && recommend && !judgment && !monthlyReview) body.append(btn(
+      draft.kind === 'production' ? '应用推荐产量字段（仍需核对）' :
+        inspection.dateFallback ? '应用 Work Date 与班次设置' : '应用推荐字段与Check Date班次口径',
       recommend,
     ));
     updateDateHint();
-    const fields = markGuide(el('div', undefined, 'lab-fields'), 'mapping');
+    const fields = el('div', undefined, 'lab-fields');
     for (const role of (draft.kind === 'production' ? ['date', 'process', 'shift', 'quantity', 'product', 'floor'] : model.roles)) {
       const required =
         role === 'date' ||
@@ -523,13 +878,26 @@ window.renderAnalysisSources = (
       checkbox('缺少日期列时，确认使用文件名的完整年月日', draft.dateFromFilename, (v) =>
         update('dateFromFilename', v),
       ),
-      checkbox('本页打开时每15秒自动读取已确认结构的新文件', draft.auto, (v) => update('auto', v)),
+      checkbox(singleFile ? '本页打开时每15秒检查此 Excel 的更新' : '本页打开时每15秒自动读取已确认结构的新文件',
+        draft.auto, (v) => update('auto', v)),
       el(
         'p',
-        '同一文件指纹不重复导入。未设置唯一字段时按完整行精确去重；不同导出存在修改时，建议配置业务唯一字段。产量默认每日期＋工序＋班次唯一。',
+        draft.kind === 'production'
+          ? '同一份文件重复读取时会跳过。启用文件名日期时，文件名中的日期也会区分批次。'
+          : '同一份文件即使改名也会跳过。只有启用从文件名取日期且无映射日期列时，文件名中的日期才会区分批次。',
+        'lab-muted',
+      ),
+      el(
+        'p',
+        draft.kind === 'production'
+          ? '产量默认按业务日＋工序＋班次匹配，允许补选产品等业务键。同键的最新批次参与分析。'
+          : '跨文件比较业务日和整行原始值，包括原始日期时间。相同行不跨批次累加，单份文件里的出现次数会保留。同一 SN 的不同时间、原因也会保留。',
         'lab-muted',
       ),
     );
+    if (draft.kind === 'defects') {
+      advanced.append(el('p', '只有确定这些列合起来能唯一识别一条记录，才勾选业务唯一字段。启用后同一业务日同键以最新批次为准。', 'lab-muted'));
+    }
     const unique = el('div', undefined, 'lab-check-list');
     draft.columns.forEach((c) =>
       unique.append(
@@ -545,21 +913,28 @@ window.renderAnalysisSources = (
     );
     advanced.append(el('strong', '业务唯一字段（可选，最多8列）'), unique);
     body.append(advanced);
-    let confirmed = false;
-    const confirm = checkbox('已核对字段、日期、班次与数量口径，允许导入', false, (v) => {
-      confirmed = v;
-    });
+    if (!needsWorksheet) {
+      let confirmed = false;
+      const saveMapping = btn('确认映射并保存来源', () => save(confirmed), true);
+      const confirm = checkbox('已核对字段、日期、班次与数量口径，允许导入', false, (v) => {
+        confirmed = v;
+        saveMapping.disabled = !confirmed;
+        onMappingConfirmed?.(saveMapping, confirmed, confirm);
+      });
+      saveMapping.disabled = true;
+      body.append(markGuide(confirm, 'mapping'), saveMapping);
+    }
+  }
+  if (files.length || (singleFile && draft.confirmed)) {
+    const importButton = btn(singleFile ? '导入或刷新此 Excel' : '导入目录内符合映射的文件', () => importFiles(), true);
+    importButton.disabled = !draft.confirmed;
     body.append(
-      markGuide(confirm, 'mapping'),
-      markGuide(btn('确认映射并保存来源', () => save(confirmed), true), 'mapping'),
+      el('h4', singleFile ? 'Excel 导入结果' : '目录文件与导入结果'),
+      ...(!draft.confirmed ? [el('p', '确认并保存表头映射后可导入。', 'lab-muted')] : []),
+      files.some((file) => file.error) ? importButton : markGuide(importButton, 'import'),
     );
   }
   if (files.length) {
-    const importButton = btn('导入目录内符合映射的文件', () => importFiles(), true);
-    body.append(
-      el('h4', '目录文件与导入结果'),
-      files.some((file) => file.error) ? importButton : markGuide(importButton, 'import'),
-    );
     const table = el('table'),
       head = el('thead'),
       tr = el('tr');
@@ -576,7 +951,7 @@ window.renderAnalysisSources = (
           'td',
           file.error ||
             (file.rows !== undefined
-              ? `${file.rows} 行。${file.warning || ''}`
+              ? `${file.rows ? `${file.rows} 行。` : ''}${file.warning || ''}`
               : file.size !== undefined
                 ? `${Math.round(file.size / 1024)} KB`
                 : ''),
@@ -595,6 +970,7 @@ window.renderAnalysisSources = (
     scroll.append(table);
     body.append(scroll);
   }
+  appendProductionDay(body);
   if (draft.confirmed && config.sources.some((source) => source.id === draft.id) && loadImportHistory) {
     const history = el('section', undefined, 'lab-import-history');
     history.append(el('h4', '已导入批次'),
@@ -635,4 +1011,5 @@ window.renderAnalysisSources = (
     }
     body.append(history);
   }
+  if (singleFile) fileResults.push(...Array.from(body.children).slice(resultStart));
 };

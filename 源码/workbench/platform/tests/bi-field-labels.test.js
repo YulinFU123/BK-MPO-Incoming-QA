@@ -23,12 +23,13 @@ test('BI grouping names agree across filters, rows and CSV without changing stab
 });
 test('actual homepage dropdown says product type and preserves selected MMC and all four original options', () => {
   const source = fs.readFileSync(path.join(__dirname, '../desktop/app/home-studio.js'), 'utf8');
-  const start = source.indexOf('      const filterSpecs ='),
+  const start = source.indexOf("      const isBI = report?.primary?.source === 'bi';"),
     end = source.indexOf('      const actions =', start);
   assert.ok(start >= 0 && end > start);
   const rendered = [],
     state = { filters: { process: 'MMC' } };
   vm.runInNewContext(source.slice(start, end), {
+    fields: null,
     window: { BIFieldLabels: L },
     body: { append: (n) => rendered.push(n) },
     report: {

@@ -137,25 +137,24 @@
     await check('命名方案从已保存配置建立', async () => {
       await memory();
       await change('memoryModule', 'analysis');
-      $('memoryPlanName').value = '合成夜班方案';
+      await change('memoryPlanName', '合成夜班方案');
       $('memorySavePlan').click();
       await wait(() => $('memoryFeedback').textContent === '已保存命名方案。', '命名方案');
       assert($('memoryProfiles').options.length === 2, '方案未列出');
     });
     await check('未确认的重置被阻止', async () => {
-      $('memoryReset').click();
-      await wait(() => $('memoryFeedback').textContent.includes('请先勾选'), '防误重置');
+      assert($('memoryReset').disabled, '未确认时重置按钮仍可用');
       assert((await api('readModuleState', A)).data.chart === 'quantity', '未确认却重置');
     });
     await check('单独重置分析模块，不覆盖查询设置', async () => {
-      $('memoryConfirmReset').checked = true;
+      $('memoryConfirmReset').click();
       $('memoryReset').click();
       await wait(() => $('memoryFeedback').textContent.includes('当前模块已恢复默认值'), '重置');
       assert((await api('readModuleState', A)).data.chart === 'rate', '分析未重置');
       assert((await api('readModuleState', Q)).data.pageSize === 25, '查询被覆盖');
     });
     await check('应用命名方案恢复日期与图表', async () => {
-      $('memoryProfiles').value = $('memoryProfiles').options[1].value;
+      await change('memoryProfiles', $('memoryProfiles').options[1].value);
       $('memoryApplyPlan').click();
       await wait(() => $('memoryFeedback').textContent === '方案已应用并保存。', '应用');
       assert(
@@ -167,7 +166,9 @@
     await check('历史版本可恢复并生成新修订', async () => {
       const before = (await api('readModuleState', A)).revision;
       assert($('memoryHistory').options.length > 1, '没有历史');
-      $('memoryHistory').value = $('memoryHistory').options[1].value;
+      await change('memoryHistory', $('memoryHistory').options[1].value);
+      assert($('memoryRestore').disabled, '未确认时恢复按钮仍可用');
+      $('memoryConfirmReset').click();
       $('memoryRestore').click();
       await wait(() => $('memoryFeedback').textContent.includes('已从历史配置恢复'), '历史恢复');
       assert((await api('readModuleState', A)).revision === before + 1, '未生成新版本');
@@ -216,7 +217,7 @@
     await check('恢复全局默认界面不影响分析方案', async () => {
       await memory();
       await change('memoryModule', 'shell');
-      $('memoryConfirmReset').checked = true;
+      $('memoryConfirmReset').click();
       $('memoryReset').click();
       await wait(
         () => $('memoryFeedback').textContent.includes('当前模块已恢复默认值'),
@@ -234,7 +235,7 @@
       let rejected=false;try{await win().flushModuleState();}catch{rejected=true;}assert(rejected,'没有检测到旧修订冲突');
       $('openMemory').click();await wait(()=>$('memoryDialog').open&&!$('memoryDialog').hasAttribute('aria-busy'),'冲突面板');
       doc().querySelector('#memoryDialog details.memory-block').open=true;
-      $('memoryDiscardPending').checked=true;$('memoryReloadAll').click();
+      $('memoryDiscardPending').click();$('memoryReloadAll').click();
       await wait(()=>$('memoryFeedback').textContent.includes('已重新读取界面配置'),'重新读取');
       assert(doc().querySelector(`[data-chart="${next}"]`).getAttribute('aria-pressed')==='true','未恢复最新配置');
     });

@@ -13,6 +13,7 @@
   background: rgb(14 25 40 / 48%);
 }
 .guide-header,
+.guide-header-actions,
 .guide-actions {
   display: flex;
   gap: 8px;
@@ -25,6 +26,46 @@
 .guide-header h2 {
   margin: 0;
   font-size: 18px;
+}
+.guide-layout[hidden],
+.guide-goals[hidden] {
+  display: none;
+}
+.guide-goals {
+  margin-top: 20px;
+}
+.guide-goals h3 {
+  margin: 0 0 14px;
+  font-size: 21px;
+}
+.guide-goal-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.guide-goal {
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-alt, var(--surface));
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+}
+.guide-goal:hover {
+  border-color: var(--accent);
+}
+.guide-goal span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
 }
 .guide-note {
   color: var(--muted);
@@ -162,8 +203,11 @@
   width: auto;
 }
 @media (max-width: 650px) {
-  .guide-layout {
+  .guide-layout,
+  .guide-goal-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .guide-layout {
     gap: 16px;
   }
   .guide-library {

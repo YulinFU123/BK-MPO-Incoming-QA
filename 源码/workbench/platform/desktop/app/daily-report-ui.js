@@ -112,6 +112,7 @@ function renderDailyProductionEditor(root, options) {
       const result = await loadCohorts();
       if (!result) return;
       const { cohorts, unassignedRows = 0 } = result;
+      draft.range = result.range || draft.range;
       const existing = new Set(draft.rows.map(dailyProductionKey));
       const missing = cohorts.filter((cohort) => !existing.has(dailyProductionKey(cohort)));
       if (draft.rows.length + missing.length > dailyProductionLimit)
@@ -580,17 +581,313 @@ function renderSheetReasons(root, options) {
   if (state.open) { entry.hidden = true; drawEditor(); }
 }
 
+function renderUsualProcessRules(parent, options) {
+  const { el, btn, field, select, source, settings, usualProcessState: state,
+    saveFiveProcessPreset, saveUsualProcessRules, usualProcessDefaults } = options;
+  if (!saveFiveProcessPreset) return;
+  const defaults = () => structuredClone(settings.usualProcessRules || usualProcessDefaults());
+  const columns = (source?.columns || []).map((column) => [column.id, column.label]);
+  const labels = new Map(columns);
+  const operators = [['contains','包含任一关键词'],['notContains','不含这些关键词'],['in','等于所列值'],
+    ['notIn','排除所列值'],['startsWith','开头是'],['endsWith','结尾是'],
+    ['gte','大于等于'],['lte','小于等于'],['between','介于两值之间'],['empty','为空'],['notEmpty','有值']];
+  const emptyRule = () => ({ id: crypto.randomUUID(), label: '', processKeywords: [], reasonKeywords: [] });
+  const editRules = () => {
+    if (!state.draft) {
+      state.draft = defaults();
+      state.excluded = [...(settings.excludedProcessKeywords || [])];
+      options.rerender();
+    }
+    document.getElementById('labUsualRuleFirstName')?.focus();
+  };
+  const preset = el('details', undefined, 'drb');
+  preset.open = Boolean(settings.fiveProcessPreset || state.draft);
+  preset.append(el('summary', '常用工序日报' + (settings.fiveProcessPreset ? ' · 已启用' : '')),
+    el('p', '日、周、月报共用当前方案。同一条规则的条件须同时满足，多个关键词用顿号分隔。每行数据计入第一条命中的规则。', 'lab-muted'));
+  if (!state.draft) {
+    if (settings.usualRuleProfiles?.length) preset.append(select('当前规则方案',
+      settings.usualRuleProfiles.map((p) => [p.id, p.name]), settings.activeUsualProfile,
+      (id) => saveUsualProcessRules(undefined, undefined, { id })));
+    const rules = el('ul');
+    defaults().forEach((rule) => rules.append(el('li',
+      [rule.label, rule.processKeywords.join('、'), rule.reasonKeywords.join('、'),
+        ...(rule.filters || []).map((item) => (labels.get(item.field) || '已移除的表头') + ' ' +
+          (new Map(operators).get(item.op) || item.op) + ' ' + item.values.join('、'))].filter(Boolean).join(' · '))));
+    preset.append(rules);
+    if (settings.excludedProcessKeywords?.length)
+      preset.append(el('p', '排除责任工序含有 ' + settings.excludedProcessKeywords.join('、'), 'lab-muted'));
+    const actions = el('div', undefined, 'lab-config-actions');
+    actions.append(btn('编辑规则', editRules));
+    actions.append(btn('新建方案', () => {
+      state.draft = [emptyRule()]; state.excluded = []; state.newName = ''; options.rerender();
+    }));
+    actions.append(btn(settings.fiveProcessPreset ? '停用常用日报' : '启用常用日报',
+      () => saveFiveProcessPreset(!settings.fiveProcessPreset), !settings.fiveProcessPreset));
+    preset.append(actions);
+  } else {
+    const split = (value) => value.split(/[,，、\n]+/u).map((word) => word.trim()).filter(Boolean);
+    const editField = (label, value, update) => {
+      const control = field(label, value, update);
+      const input = control.children[0];
+      input.oninput = () => update(input.value);
+      return control;
+    };
+    const excluded = editField('排除责任工序关键词', state.excluded.join('，'),
+      (value) => { state.excluded = split(value); });
+    excluded.children[0].placeholder = '例如：返修、返工';
+    preset.append(excluded, el('p', '所有规则共用。责任工序原文含任一排除词，就跳过该条记录。', 'lab-muted'));
+    if (state.newName != null) preset.append(editField('新方案名称', state.newName,
+      (value) => { state.newName = value; }));
+    state.draft.forEach((rule, index) => {
+      const row = el('div', undefined, 'lab-fields');
+      const name = editField('项目名称 ' + (index + 1), rule.label, (value) => { rule.label = value; });
+      if (index === 0) name.children[0].id = 'labUsualRuleFirstName';
+      row.append(name,
+        editField('责任工序 ' + (index + 1), rule.processKeywords.join('，'),
+          (value) => { rule.processKeywords = split(value); }),
+        editField('判定原因关键词 ' + (index + 1), rule.reasonKeywords.join('，'),
+          (value) => { rule.reasonKeywords = split(value); }),
+        btn('删除第 ' + (index + 1) + ' 条', () => {
+          state.draft.splice(index, 1);
+          options.rerender();
+        }));
+      preset.append(row);
+      for (const [conditionIndex, item] of (rule.filters || []).entries()) {
+        const condition = el('div', undefined, 'lab-fields');
+        condition.append(select('筛选表头', columns, item.field, (value) => { item.field = value; }),
+          select('匹配方式', operators, item.op, (value) => {
+            item.op = value;
+            if (['empty','notEmpty'].includes(value)) item.values = [];
+            options.rerender();
+          }));
+        if (!['empty','notEmpty'].includes(item.op))
+          condition.append(editField('筛选值', item.values.join('、'), (value) => { item.values = split(value); }));
+        condition.append(btn('移除条件', () => { rule.filters.splice(conditionIndex, 1); options.rerender(); }));
+        preset.append(condition);
+      }
+      if (columns.length) preset.append(btn('添加表头条件', () => {
+        (rule.filters ||= []).push({ field: columns[0][0], op: 'contains', values: [], caseSensitive: false });
+        options.rerender();
+      }));
+    });
+    const actions = el('div', undefined, 'lab-config-actions');
+    const add = btn('添加规则', () => {
+      state.draft.push(emptyRule());
+      options.rerender();
+    });
+    add.disabled = state.draft.length >= 24;
+    actions.append(add);
+    if (state.newName == null) actions.append(btn('另存为新方案', () => { state.newName = ''; options.rerender(); }));
+    actions.append(btn(state.newName == null ? '保存并启用' : '保存为新方案', () => {
+      const name = state.newName?.trim();
+      if (state.newName != null && !name) {
+        const input = [...preset.querySelectorAll('label')].find((label) => label.textContent.includes('新方案名称'))?.querySelector('input');
+        if (input) { input.focus(); input.placeholder = '请输入新方案名称'; }
+        return;
+      }
+      return saveUsualProcessRules(state.draft, state.excluded, name ? { id: crypto.randomUUID(), name } : undefined);
+    }, true),
+      btn('取消编辑', () => {
+        state.draft = null;
+        state.newName = null;
+        options.rerender();
+      }));
+    preset.append(actions);
+  }
+  parent.append(preset);
+  return editRules;
+}
+
+function renderProductionMatching(parent, options) {
+  const { el, btn, check, settings, capacityState: state, usualProcessDefaults, saveProductionMatching,
+    loadProductionProcesses, rerender } = options;
+  if (!state || !saveProductionMatching) return;
+  const savedTotal = settings.totalProductionProcesses || [];
+  const savedMappings = settings.productionProcessMappings || [];
+  const section = el('div', undefined, 'lab-production-matching');
+  parent.append(section);
+  if (!state.draft) {
+    const entry = btn('编辑产量工序匹配', () => {
+      state.draft = {
+        selected: new Set(savedTotal),
+        keywords: new Map(savedMappings.map(({ process, keywords }) => [process, keywords.join('、')])),
+        dirty: false,
+      };
+      rerender();
+      document.getElementById('labProductionProcessSearch')?.focus();
+    });
+    entry.id = 'labEditProductionMatching';
+    section.append(el('p', savedTotal.length ? `总产量取 ${savedTotal.join('、')}的产量合计` :
+      '总产量取单独记录的总产量，也可手填。'), entry);
+    return;
+  }
+
+  const draft = state.draft;
+  const editor = el('fieldset', undefined, 'lab-production-matching-editor');
+  editor.append(el('legend', '总产量包含的工序'), el('p',
+    '勾选后，按业务日相加各工序的产量。缺少任一应计工序或班次时，当天总不良率留空。', 'lab-muted'));
+  section.append(editor);
+  const search = el('input');
+  search.type = 'search';
+  search.id = 'labProductionProcessSearch';
+  search.placeholder = '例如 剪线';
+  const searchLabel = el('label', '搜索产量表工序', 'lab-field');
+  searchLabel.append(search);
+  const selectedText = el('p', '', 'lab-muted');
+  selectedText.setAttribute('role', 'status');
+  const result = el('p', '', 'lab-muted');
+  result.setAttribute('role', 'status');
+  const list = el('div', undefined, 'lab-production-process-options');
+  const reload = btn('重试读取工序', () => load());
+  reload.hidden = true;
+  editor.append(searchLabel, selectedText, result, list, reload);
+
+  let candidates = [];
+  let loading = false;
+  let available = false;
+  const splitKeywords = (value) => [...new Set(value.split(/[,，、\r\n]+/u).map((word) => word.trim()).filter(Boolean))];
+  const previews = new Map();
+  const showMatches = (process, output) => {
+    const keywords = splitKeywords(draft.keywords.get(process) || '').map((word) => word.toLowerCase());
+    output.hidden = !available || !keywords.length;
+    if (output.hidden) return;
+    const matches = candidates.filter((name) => keywords.some((word) => name.toLowerCase().includes(word)));
+    output.textContent = matches.length
+      ? '匹配 ' + matches.length + ' 项 · ' + matches.slice(0, 3).join('、') +
+        (matches.length > 3 ? ' 等' : '') + (matches.length > 1 ? '。同日命中多项时请核对。' : '')
+      : '产量表中没有匹配工序。';
+  };
+  const markChanged = () => {
+    draft.dirty = true;
+    options.draftChanged?.();
+  };
+  const updateSelected = () => {
+    selectedText.textContent = draft.selected.size
+      ? '已勾选 ' + [...draft.selected].join('、') : '未勾选，按独立总产量或手填值计算。';
+    save.disabled = !draft.dirty;
+  };
+  const draw = () => {
+    const keyword = search.value.trim().toLocaleLowerCase();
+    const names = new Set(candidates);
+    const displayed = [...new Set([...draft.selected, ...candidates])]
+      .filter((name) => name.toLocaleLowerCase().includes(keyword));
+    list.replaceChildren();
+    for (const name of displayed) {
+      const suffix = !loading && candidates.length && !names.has(name) ? '（当前来源未找到）' : '';
+      const option = check(name + suffix, draft.selected.has(name), (chosen) => {
+        if (chosen && draft.selected.size >= 24) {
+          option.children[0].checked = false;
+          result.textContent = '最多勾选 24 道工序。';
+          return;
+        }
+        if (chosen) draft.selected.add(name); else draft.selected.delete(name);
+        markChanged();
+        updateSelected();
+      });
+      list.append(option);
+    }
+    if (!loading && candidates.length)
+      result.textContent = displayed.length ? '' : '没有找到含这个关键词的工序。';
+  };
+  const load = async () => {
+    if (!settings.productionId || !loadProductionProcesses) {
+      result.textContent = '绑定并导入产量表后，这里会显示在制工序。';
+      return;
+    }
+    loading = true;
+    reload.hidden = true;
+    result.textContent = '正在读取产量表的工序…';
+    try {
+      const { values } = await loadProductionProcesses(settings.productionId);
+      if (!editor.isConnected) return;
+      candidates = values;
+      available = true;
+      for (const [process, output] of previews) showMatches(process, output);
+      result.textContent = candidates.length ? '' : '产量来源没有已导入的工序，请先核对并导入产量表。';
+    } catch (error) {
+      if (!editor.isConnected) return;
+      result.textContent = '读取工序失败。' + error.message;
+      reload.hidden = false;
+    } finally {
+      loading = false;
+      if (editor.isConnected) draw();
+    }
+  };
+  search.oninput = (event) => { if (!event?.isComposing) draw(); };
+  search.addEventListener('compositionend', draw);
+
+  const mappings = el('details', undefined, 'lab-production-keyword-mappings');
+  mappings.open = savedMappings.length > 0;
+  mappings.append(el('summary', '单个工序的产量关键词'), el('p',
+    '留空时按责任工序名称匹配。填写后，产量表工序包含任一个关键词就匹配。用逗号、顿号或换行分开。', 'lab-muted'));
+  const fields = el('div', undefined, 'lab-fields');
+  const families = new Set((settings.usualProcessRules || usualProcessDefaults())
+    .flatMap((rule) => rule.processKeywords).map((name) =>
+      (name.match(/[\u3400-\u9fff]+(?:[0-9]+[A-Za-z]+)?/gu)?.join('') || name).toUpperCase()));
+  for (const process of new Set([...families, ...draft.keywords.keys()])) {
+    const title = process + '的产量关键词';
+    const label = el('label', title, 'lab-field');
+    const input = el('textarea');
+    input.setAttribute('aria-label', title);
+    input.rows = 2;
+    input.maxLength = 972;
+    input.placeholder = process;
+    input.value = draft.keywords.get(process) || '';
+    const preview = el('small', '', 'lab-muted');
+    preview.id = 'labProductionMatchPreview-' + previews.size;
+    input.setAttribute('aria-describedby', preview.id);
+    previews.set(process, preview);
+    showMatches(process, preview);
+    input.oninput = () => {
+      draft.keywords.set(process, input.value);
+      showMatches(process, preview);
+      markChanged();
+      updateSelected();
+    };
+    label.append(input, preview);
+    fields.append(label);
+  }
+  mappings.append(fields);
+  editor.append(mappings);
+
+  const finish = () => {
+    state.draft = null;
+    rerender();
+    document.getElementById('labEditProductionMatching')?.focus();
+  };
+  const save = btn('保存产量工序匹配', async () => {
+    const productionProcessMappings = [...draft.keywords].flatMap(([process, value]) => {
+      const keywords = splitKeywords(value);
+      return keywords.length ? [{ process, keywords }] : [];
+    });
+    editor.disabled = true;
+    try {
+      if (await saveProductionMatching({ totalProductionProcesses: [...draft.selected], productionProcessMappings }))
+        finish();
+    } finally {
+      editor.disabled = false;
+    }
+  }, true);
+  const actions = el('div', undefined, 'lab-config-actions');
+  actions.append(save, btn('取消产量匹配编辑', finish));
+  editor.append(actions);
+  updateSelected();
+  draw();
+  void load();
+}
+
 window.renderDailyReportSettings = (root, options) => {
   const { el, btn, field, select, check, settings, source, productions, update } = options;
-  const dailyByReason = settings.chartLayout === 'reason-columns';
+  const dailyByReason = settings.fiveProcessPreset || settings.chartLayout === 'reason-columns';
   const section = (title, note) => {
     const node = el('section', undefined, 'lab-daily-section');
     node.append(el('h4', title), el('p', note, 'lab-muted'));
     root.append(node);
     return node;
   };
-  const columns = section('1 · 表头与目标模板',
-    '选择异常品查询原表或已导出的异常品分析表。选用已导出的分析表时，自动启用按判定原因分表。');
+  const columns = section('1 · 日报规则与表头',
+    '保存规则和对应表头后即可导出。需要沿用自己的 Excel 排版时，可以选用模板。');
+  const editUsualRules = renderUsualProcessRules(columns, options);
   const headers = el('details');
   headers.append(el('summary', '修改表头与对应列'));
   const sourceNames = ['date', 'process', 'defect', 'quantity', 'employee', 'shift'];
@@ -600,21 +897,29 @@ window.renderDailyReportSettings = (root, options) => {
     el('dd', source.columns.find((c) => c.id === source.mapping[role])?.label || '未绑定')));
   headers.append(mapping);
   const actions = el('div', undefined, 'lab-config-actions');
-  actions.append(btn('修改分析表头', options.editSource), btn('选择明细导出列', options.editQuick),
-    btn('配置原表对应列', options.editTemplate));
+  actions.append(btn('修改分析表头', options.editSource), btn('配置原表对应列', options.editTemplate));
   headers.append(actions);
   columns.append(headers);
   const template = el('div', undefined, 'lab-daily-template');
-  template.append(el('span', settings.templatePath ? '已记住模板：' + settings.templatePath.split(/[\\/]/).at(-1) : '未绑定模板；首次导出时选择'),
-    btn(settings.templatePath ? '更换模板文件' : '选择目标模板', options.chooseTemplate));
-  columns.append(template);
+  const pickTemplate = btn(settings.templatePath ? '更换模板文件' : '选择目标模板', options.chooseTemplate);
+  template.append(el('span', settings.templatePath ? '已记住模板：' + settings.templatePath.split(/[\\/]/).at(-1) :
+    dailyByReason ? '默认使用内置 Excel 排版' : '首次按原表导出时选择模板'),
+    options.markTemplateButton?.(pickTemplate) || pickTemplate);
+  if (dailyByReason && !options.templateWalkthrough) {
+    const optional = el('details');
+    optional.append(el('summary', '使用自己的 Excel 排版（可选）'), template);
+    columns.append(optional);
+  } else columns.append(template);
   const layout = el('div', undefined, 'lab-fields');
-  layout.append(select('总表图表排版', [
+  const layoutControl = select('总表图表排版', [
     ['readable', '清晰分页'],
     ['reason-columns', '按判定原因分表 · 竖排柱形'],
     ['original', '沿用模板排版'],
     ['hidden', '隐藏总表图表'],
-  ], settings.chartLayout || 'readable', (value) => update('chartLayout', value)));
+  ], settings.fiveProcessPreset ? 'reason-columns' : settings.chartLayout || 'readable', (value) => update('chartLayout', value));
+  layoutControl.children[0].setAttribute('aria-label', '总表图表排版');
+  if (settings.reportBuilder || settings.fiveProcessPreset) layoutControl.children[0].disabled = true;
+  layout.append(layoutControl);
   columns.append(layout);
   const layoutTip = {
     readable: '人员过多时拆成多张图，每页一张。新增判定原因进入汇总及总表图。',
@@ -622,8 +927,15 @@ window.renderDailyReportSettings = (root, options) => {
     original: '沿用原来的总表图表网格，图表多时打印可能缩小。',
     hidden: '总表保留明细，判定原因汇总和各分类工作表仍可查看。',
   };
-  columns.append(el('p', layoutTip[settings.chartLayout || 'readable'], 'lab-muted'));
-  if (dailyByReason) {
+  if (settings.reportBuilder || settings.fiveProcessPreset) {
+    columns.append(el('p', '总表和每日工序失效人员各排成一个横向 A4 图板，表内图距 2 mm，各打印一页。总表先排汇总不良率，分原因明细放在后面。', 'lab-muted'));
+  } else {
+    columns.append(el('p', layoutTip[settings.chartLayout || 'readable'], 'lab-muted'));
+  }
+  if (!settings.fiveProcessPreset) window.renderDailyReportBuilder?.(columns, options);
+  if (!settings.fiveProcessPreset && settings.reportBuilder) columns.append(el('p',
+    '当前使用自定义导表方案。分表内容和图形以方案为准；点击「使用原有导表设置」后，可恢复原排版、判定原因选值与合并设置。', 'lab-muted'));
+  if (dailyByReason && !settings.reportBuilder && !settings.fiveProcessPreset) {
     renderSheetReasons(columns, options);
     renderDailyReasonGroups(columns, options);
   }
@@ -651,7 +963,8 @@ window.renderDailyReportSettings = (root, options) => {
       const text = ['date', 'process', 'shift', 'quantity'].map((role) =>
         (role === 'quantity' ? '实际产量' : labels[role]) + '：' +
         (selected.columns.find((c) => c.id === selected.mapping[role])?.label || '未绑定')).join('　');
-      rates.append(el('p', text, 'lab-daily-binding'));
+      const worksheet = selected.sheet ? '工作表：' + selected.sheet + '　' : '工作表未绑定　';
+      rates.append(el('p', worksheet + text, 'lab-daily-binding'));
     }
     rates.append(btn(selected ? '核对产量表头与数值' : '添加并绑定产量表', options.editProduction));
   }
@@ -660,7 +973,7 @@ window.renderDailyReportSettings = (root, options) => {
     if (!dailyByReason) controls.append(
       select('折线图汇总周期', [['day', '按日'], ['week', '按周'], ['month', '按月']],
         settings.period, (value) => update('period', value)));
-    controls.append(select(dailyByReason ? '自动产量匹配口径' : '不良率口径', [
+    if (!settings.fiveProcessPreset) controls.append(select(dailyByReason ? '自动产量匹配口径' : '不良率口径', [
       ['same-scope', '相同统计范围（分子与分母条件一致）'],
       ['selected-defects', '所选不良件数 ÷ 对应工序班次总产量'],
     ], settings.rateBasis || 'same-scope', (value) => update('rateBasis', value)));
@@ -669,18 +982,523 @@ window.renderDailyReportSettings = (root, options) => {
     if (!dailyByReason && source.unit !== 'units') rates.append(el('p',
       '计算不良率前，请在分析表头中核对数量为已按件去重的不良数量。', 'lab-warning'));
   }
-  if (dailyByReason) renderDailyRateKeywords(rates, options);
+  if (settings.fiveProcessPreset) {
+    rates.append(el('p', mode === 'manual'
+      ? '手填时，工序名填「总产量」，班次填「全天」或分别填写白班和晚班。'
+      : '常用工序日报规则决定不良数。同一工序的多类不良共用一次工序产量。', 'lab-muted'));
+    if (mode === 'bound') renderProductionMatching(rates, options);
+    if (editUsualRules) rates.append(btn('编辑日报筛选规则', editUsualRules));
+  } else if (dailyByReason) renderDailyRateKeywords(rates, options);
 
   const output = section('3 · 核对后导出',
-    dailyByReason
-      ? '导出沿用当前日期和筛选。不良率表与总表折线共用同一组值。判定业务日从 07:00 开始，缺产量时可在 Excel 填写。'
-      : '导出会使用当前已应用的日期和筛选。勾选附加不良率时，折线图放在单独工作表。');
+    settings.fiveProcessPreset
+      ? (options.period === 'week' || options.period === 'month'
+          ? '人员、工序和不良率都按页面所选区间导出。总表显示总不良率和各工序整段趋势。'
+          : '周一默认选择上周六，其余日期默认选择昨天。明细和人员取所选业务日，不良率从该周周一统计到该日。自定义多日查询可沿用所选区间。')
+      : dailyByReason
+        ? '导出沿用当前日期和筛选。不良率表与总表折线共用同一组值。判定业务日从 07:00 开始，缺产量时可在 Excel 填写。'
+        : '导出会使用当前已应用的日期和筛选。勾选附加不良率时，折线图放在单独工作表。');
   const tools = el('div', undefined, 'lab-config-actions');
+  if (options.workbenchCharts) {
+    const period = options.workbenchChartPeriod;
+    const { name, titles } = options.workbenchCharts;
+    const area = el('div', undefined, 'lab-daily-charts');
+    area.append(select('日报引用的工作台图表', [
+      ['day', '每日图表'], ['week', '每周图表'], ['month', '每月图表'], ['off', '不附加工作台图表'],
+    ], period, options.changeWorkbenchCharts));
+    if (period !== 'off') {
+      if (titles.length) {
+        const included = el('details');
+        included.append(el('summary', name + ' · ' + titles.length + ' 张图'));
+        const list = el('ul');
+        titles.forEach(title => list.append(el('li', title)));
+        included.append(list);
+        area.append(included, el('p', '在工作台点「筛选此图」设置条件。导出的「工作台图表」页沿用各图筛选，日期按所导日报。', 'lab-muted'));
+      } else {
+        area.append(el('p', '此周期没有启用的趋势图或分类图。可在工作台添加图表，或改选其他周期。', 'lab-muted'));
+      }
+    }
+    output.append(area);
+  }
   if (settings.includeRate || dailyByReason) tools.append(btn('核对不良率数据与折线图', options.previewRate));
-  tools.append(btn('导出每日目标 Excel', options.export, true));
+  tools.append(btn(settings.fiveProcessPreset ? options.exportLabel : '导出每日目标 Excel', options.export, true));
+  if (options.openDailyA4) tools.append(btn('自选工序 A4 日报', options.openDailyA4));
+  if (dailyByReason && options.exportUsingTemplate)
+    tools.append(btn('按自选模板导出', options.exportUsingTemplate));
   output.append(tools);
+  if (settings.fiveProcessPreset) {
+    const help = el('details');
+    help.append(el('summary', '每个按钮和工作表怎么用'));
+    const show = (title, items) => {
+      const list = el('ul');
+      items.forEach(([label, detail]) => {
+        const item = el('li');
+        item.append(el('strong', label), el('span', '　' + detail));
+        list.append(item);
+      });
+      help.append(el('p', title), list);
+    };
+    show('导出前怎么点', [
+      ['查询', '选要出报告的业务日。'],
+      ['编辑规则', '指定哪些责任工序和判定原因要算进日报。'],
+      ['修改表头与对应列', '告诉程序源表哪列是判定时间、责任工序、原因和责任人。'],
+      ['实际产量与不良率', '绑定产量表或手填每天产量。可勾选汇总工序，并核对不良率及缺数日期。'],
+      [options.exportLabel, '按当前日期范围和已启用的方案生成 Excel。'],
+      ['完成配置', '回到分析页，之后可以直接点导出。'],
+      ['导出综合日报 Excel', '自行指定哪一天、哪些工序要做成打印页。'],
+      ['自选工序 A4 日报', '只打印自己勾选的工序。'],
+      ['按自选模板导出', '沿用自己选的 Excel 版式。'],
+    ]);
+    show('打开 Excel 看哪张表', [
+      ['总表', '逐条查选中日期和筛选范围内的不良记录。'],
+      ['工序失效人员', '按当前日、周或月汇总每道工序的人员柱形图。'],
+      ['工序-剪线等', '看本工序人员、不良原因、与上期的变化及整段不良率。'],
+      ['全员统计', '按工序排名和查看今昨小计。「判定原因增减」说明具体哪种不良增加或减少。'],
+      ['判定原因分表', '按物料穿错、并纤反等问题查人员及不良合计。'],
+      ['不良率', '看每天的数量、产量和折线。查询单天时显示当周周一到当天。'],
+    ]);
+    output.append(help);
+  }
   const preview = el('section', undefined, 'lab-daily-rate-preview');
   preview.id = 'labDailyRatePreview';
   preview.setAttribute('aria-live', 'polite');
   output.append(preview);
+};
+
+function dailyTotalProductionInputs(el, btn, range) {
+  const panel = el('details', undefined, 'lab-daily-total-production');
+  const fields = el('fieldset');
+  const grid = el('div', undefined, 'lab-daily-total-grid');
+  const rows = [];
+  const limit = () => Math.min((Date.parse(range.end) - Date.parse(range.start)) / 86400000 + 1, dailyProductionLimit);
+  const drafts = new Map();
+  function nextUnfilledDay() {
+    const used = new Set(rows.map((item) => item.date.value));
+    const cursor = new Date(range.start + 'T00:00:00Z');
+    while (cursor.toISOString().slice(0, 10) <= range.end) {
+      const day = cursor.toISOString().slice(0, 10);
+      if (!used.has(day)) return day;
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return '';
+  }
+  function addDate() {
+    const date = el('input'), quantity = el('input');
+    date.type = 'date';
+    date.min = range.start;
+    date.max = range.end;
+    date.value = nextUnfilledDay();
+    date.setAttribute('aria-label', '总产量日期');
+    quantity.type = 'number';
+    quantity.min = '0';
+    quantity.max = '1000000000000';
+    quantity.step = '1';
+    quantity.placeholder = '留空则读取来源';
+    quantity.setAttribute('aria-label', '手填总产量');
+    const line = el('div', undefined, 'lab-daily-total-row');
+    const item = { date, quantity };
+    const remove = btn('移除', () => {
+      rows.splice(rows.indexOf(item), 1);
+      line.remove();
+      add.disabled = false;
+    });
+    remove.setAttribute('aria-label', '移除总产量日期');
+    line.append(date, quantity, remove);
+    grid.append(line);
+    rows.push(item);
+    add.disabled = rows.length >= limit();
+  }
+  const add = btn('添加日期', () => addDate());
+  fields.append(grid, add);
+  panel.append(el('summary', '每日总产量（自动读取或手填）'),
+    el('p', '按每日导表配置计算总产量。这里手填的日期优先用于本次导出。', 'lab-muted'), fields);
+  addDate();
+  return {
+    panel,
+    fields,
+    setRange(nextRange) {
+      if (nextRange.start === range.start && nextRange.end === range.end) return;
+      for (const day of drafts.keys()) {
+        if (day >= range.start && day <= range.end) drafts.delete(day);
+      }
+      for (const { date, quantity } of rows) {
+        if (date.value) drafts.set(date.value, quantity.value);
+      }
+      range = nextRange;
+      rows.length = 0;
+      grid.replaceChildren();
+      addDate();
+      const kept = [...drafts].filter(([day, value]) => day >= range.start && day <= range.end && value !== '');
+      kept.sort(([a], [b]) => a.localeCompare(b)).forEach(([day, value], index) => {
+        if (index) addDate();
+        rows[index].date.value = day;
+        rows[index].quantity.value = value;
+      });
+    },
+    values() {
+      if (rows.some(({ quantity }) => quantity.validity.badInput))
+        throw Error('请检查手填总产量的数量。');
+      const entries = rows.filter(({ quantity }) => quantity.value.trim() !== '').map(({ date, quantity }) => {
+        if (!date.value || !date.validity.valid || !quantity.validity.valid)
+          throw Error('请检查手填总产量的日期和数量。');
+        return { date: date.value, quantity: Number(quantity.value) };
+      });
+      if (new Set(entries.map(({ date }) => date)).size !== entries.length)
+        throw Error('同一天只需填写一个总产量。');
+      return entries;
+    },
+  };
+}
+
+window.openDailyProcessA4 = ({
+  mount, el, btn, range, scopeText, scopes, loadDates, loadOptions, exportReport, combined = false, productionLabel, pairedRules,
+  excludedProcessKeywords, anchor, resolveDate, dailyTitle, showWeek = combined,
+}) => {
+  const reusable = !dailyTitle && !combined && scopes?.length && loadDates;
+  const dialog = el('dialog', undefined, 'lab-dialog lab-daily-a4-dialog');
+  const totalProduction = combined ? dailyTotalProductionInputs(el, btn, range) : null;
+  const heading = el('h3', dailyTitle || (combined ? '导出综合日报 Excel' : '自选工序 A4 日报'));
+  heading.id = 'labDailyA4Heading';
+  dialog.setAttribute('aria-labelledby', heading.id);
+  const fields = el('div', undefined, 'lab-daily-a4-fields' + (reusable ? ' lab-daily-a4-reuse' : ''));
+  const date = el('input');
+  date.type = 'date';
+  if (!resolveDate && !reusable) {
+    date.min = range.start;
+    date.max = range.end;
+  }
+  date.value = anchor || range.end;
+  const search = el('input');
+  search.type = 'search';
+  search.placeholder = '例如装管';
+  const dateLabel = el('label', resolveDate ? '目标业务日' : combined ? 'A4 打印业务日' : '判定业务日', 'lab-field');
+  const searchLabel = el('label', '查找责任工序', 'lab-field');
+  dateLabel.append(date);
+  searchLabel.append(search);
+  const scope = el('select');
+  const businessDates = el('select');
+  const summary = el('p', scopeText, 'lab-daily-a4-scope');
+  const scopeLabel = el('label', '引用筛选', 'lab-field lab-daily-a4-reference');
+  const datesLabel = el('label', '有数据的业务日', 'lab-field');
+  scope.setAttribute('aria-label', '引用筛选');
+  businessDates.setAttribute('aria-label', '有数据的业务日');
+  scopeLabel.append(scope);
+  datesLabel.append(businessDates);
+  fields.append(dateLabel);
+  if (reusable) {
+    scopes.forEach(({ id, label }) => scope.add(new Option(label, id)));
+    scope.value = scopes[0].id;
+    fields.append(datesLabel);
+  }
+  if (!dailyTitle) fields.append(searchLabel);
+  const resolution = el('p', '', 'lab-daily-a4-scope');
+  resolution.setAttribute('role', 'status');
+  let resolved = null;
+  let confirmedAlternative = '';
+
+  const choices = el('fieldset', undefined, 'lab-daily-a4-choices');
+  const list = el('div', undefined, 'lab-daily-a4-list');
+  const status = el('p', '', 'lab-muted');
+  const feedback = el('p', '', 'lab-error');
+  status.setAttribute('role', 'status');
+  feedback.setAttribute('role', 'alert');
+  const selected = new Set();
+  const matching = new Map();
+  let offset = 0;
+  let more = false;
+  let loading = false;
+  let sending = false;
+  let requestId = 0;
+  let searchTimer;
+  let pendingRead = Promise.resolve();
+  let candidateSummary = '';
+  let datesForScope = '';
+  let availableDates = [];
+  let moreDates = false;
+
+  const previous = btn('上一页', () => refresh(Math.max(0, offset - 200)));
+  const next = btn('下一页', () => refresh(offset + 200));
+  const retry = btn('重试读取', () => refresh(offset));
+  const selectMatching = btn('勾选该日匹配工序', () => {
+    if (selectMatching.disabled || selectMatching.hidden) return;
+    for (const [value, input] of matching) {
+      selected.add(value);
+      input.checked = true;
+    }
+    showStatus(candidateSummary);
+    updateControls();
+  });
+  retry.hidden = true;
+  const paging = el('div', undefined, 'lab-config-actions lab-daily-a4-paging');
+  paging.append(status, previous, next, retry);
+  if (reusable) paging.append(selectMatching);
+  choices.append(el('legend', combined ? 'A4 上要打印的工序' : '选择责任工序'), list, paging);
+  const cancel = btn('取消', () => dialog.close());
+  const saveLabel = combined || dailyTitle ? '保存 Excel' : '导出 A4 Excel';
+  const save = btn(saveLabel, doExport, true);
+  const pickEarlier = btn('', () => {
+    if (pickEarlier.hidden || pickEarlier.disabled) return;
+    date.value = confirmedAlternative = resolved.suggestedDate;
+    date.focus();
+    return date.onchange();
+  });
+  const actions = el('div', undefined, 'lab-config-actions lab-daily-a4-actions');
+  const progress = el('p', undefined, 'lab-export-progress');
+  progress.setAttribute('role', 'status');
+  progress.hidden = true;
+  actions.append(progress, cancel, save);
+
+  function confirmedTarget() {
+    return resolved?.date === date.value && resolved.scopeId === (scope.value || 'current');
+  }
+
+  function updateControls() {
+    choices.disabled = sending;
+    if (totalProduction) totalProduction.fields.disabled = sending;
+    date.disabled = search.disabled = cancel.disabled = sending;
+    scope.disabled = sending;
+    businessDates.disabled = sending || datesForScope !== scope.value || !availableDates.length;
+    previous.hidden = next.hidden = offset === 0 && !more;
+    previous.disabled = loading || sending || offset === 0;
+    next.disabled = loading || sending || !more;
+    retry.disabled = loading || sending;
+    selectMatching.hidden = !reusable || !matching.size || matching.size > 24 ||
+      offset !== 0 || more || Boolean(search.value.trim());
+    selectMatching.disabled = loading || sending || [...matching.keys()].every((value) => selected.has(value));
+    const suggestion = resolved?.requestedDate === date.value &&
+      resolved.scopeId === (scope.value || 'current') && resolved.suggestedDate;
+    pickEarlier.hidden = !suggestion;
+    pickEarlier.disabled = loading || sending || !suggestion;
+    pickEarlier.textContent = suggestion ? '改选 ' + suggestion : '';
+    save.textContent = confirmedAlternative && confirmedAlternative === date.value && confirmedTarget()
+      ? '导出 ' + date.value + ' Excel' : saveLabel;
+    save.disabled = loading || sending || (!dailyTitle && !selected.size) ||
+      (resolveDate && !confirmedTarget()) || !date.value || !date.validity.valid;
+  }
+
+  function showDates() {
+    const prompt = datesForScope !== scope.value ? '正在读取匹配日期…'
+      : !availableDates.length ? '此筛选下没有可用日期'
+        : moreDates ? '选择日期（显示最近 200 个）' : '选择有数据的日期';
+    businessDates.replaceChildren(new Option(prompt, ''));
+    for (const { date: actual, count } of availableDates)
+      businessDates.add(new Option(actual + '（' + count.toLocaleString('zh-CN') + ' 条）', actual));
+    businessDates.value = availableDates.some((item) => item.date === date.value) ? date.value : '';
+  }
+
+  function showStatus(note) {
+    status.textContent = (note ? note + ' · ' : '') + '已选 ' + selected.size + ' 个工序';
+  }
+
+  function setBusy() {
+    loading = true;
+    retry.hidden = true;
+    matching.clear();
+    list.replaceChildren();
+    feedback.textContent = '';
+    showStatus('正在读取工序…');
+    updateControls();
+  }
+
+  async function refresh(pageOffset = 0) {
+    clearTimeout(searchTimer);
+    offset = pageOffset;
+    const current = ++requestId;
+    setBusy();
+    const validDate = Boolean(date.value && date.validity.valid);
+    try {
+      const scopeId = scope.value || 'current';
+      const criteria = { date: date.value, search: search.value.trim(), offset, ...(reusable ? { scopeId } : {}) };
+      const read = pendingRead.then(async () => {
+        if (current !== requestId || !dialog.isConnected) return;
+        if (reusable && datesForScope !== scopeId) {
+          const data = await loadDates({ scopeId });
+          if (current !== requestId || !dialog.isConnected) return;
+          datesForScope = scopeId;
+          availableDates = data.dates;
+          moreDates = Boolean(data.moreDates);
+          showDates();
+        }
+        if (!validDate) {
+          resolved = null;
+          resolution.textContent = '';
+          return null;
+        }
+        if (resolveDate) {
+          if (!resolved || resolved.requestedDate !== date.value || resolved.scopeId !== scopeId) {
+            resolved = null;
+            resolution.textContent = '正在核对所选业务日…';
+            const match = await resolveDate({ date: criteria.date, scopeId });
+            if (current !== requestId || !dialog.isConnected) return;
+            const exact = match.date === criteria.date;
+            const earlier = match.suggestedDate || (!exact && match.date);
+            resolved = { ...match, requestedDate: criteria.date, date: exact ? criteria.date : null,
+              suggestedDate: earlier && earlier < criteria.date ? earlier : null, scopeId };
+            resolution.textContent = exact
+              ? '实际业务日 ' + criteria.date +
+                (showWeek ? ' · 不良率 ' + match.weekStart + ' 至 ' + match.weekEnd : '')
+              : criteria.date + ' 没有符合当前筛选及日报规则的不良记录。' +
+                (resolved.suggestedDate ? '可改选最近有匹配记录的一天。' : '请选择其他日期、调整筛选或导入数据。');
+            if (exact && totalProduction) totalProduction.setRange({ start: match.weekStart, end: match.weekEnd });
+          }
+          if (!confirmedTarget() || dailyTitle) return null;
+        }
+        return loadOptions(criteria);
+      });
+      pendingRead = read.catch(() => undefined);
+      const data = await read;
+      if (current !== requestId || !dialog.isConnected) return;
+      if (!validDate) {
+        more = false;
+        showStatus(reusable ? '请选择有效的判定业务日' : '请选择当前分析范围内的日期');
+        return;
+      }
+      if (!data) {
+        more = false;
+        showStatus('');
+        return;
+      }
+      more = Boolean(data.more);
+      const available = data.values.filter((item) => item.value.trim());
+      const empty = search.value.trim() ? '没有工序匹配此关键词'
+        : combined ? '该日当前筛选下没有符合配对规则的工序'
+          : availableDates.length ? '该业务日没有匹配工序，请选择有数据的业务日'
+            : scopes?.length > 1 ? '此筛选下没有匹配工序，可引用其他筛选'
+              : '此筛选下没有匹配工序，请检查导入数据或当前筛选';
+      const pageLabel = more || offset ? '第 ' + (offset / 200 + 1) + ' 页' : '';
+      const pairedCount = combined && !search.value.trim() && Number.isInteger(data.rowCount)
+        ? '该日 ' + data.rowCount + ' 条符合配对' : '';
+      const matchLimit = reusable && !criteria.search && data.total > 24 ? '请选择最多 24 个工序' : '';
+      candidateSummary = available.length ? [pairedCount, pageLabel, matchLimit].filter(Boolean).join(' · ') : empty;
+      showStatus(candidateSummary);
+      available.forEach(({ value, label, count }) => {
+        const input = el('input');
+        input.type = 'checkbox';
+        input.checked = selected.has(value);
+        matching.set(value, input);
+        const option = el('label', undefined, 'lab-daily-a4-option');
+        const name = el('span', label || value);
+        const quantity = el('span', count + ' 条', 'lab-muted');
+        input.onchange = () => {
+          if (input.checked && selected.size >= 24) {
+            input.checked = false;
+            feedback.textContent = '一份日报最多选择 24 个责任工序。';
+            return;
+          }
+          feedback.textContent = '';
+          if (input.checked) selected.add(value);
+          else selected.delete(value);
+          showStatus(candidateSummary);
+          updateControls();
+        };
+        option.append(input, name, quantity);
+        list.append(option);
+      });
+    } catch (error) {
+      if (current !== requestId || !dialog.isConnected) return;
+      more = false;
+      retry.hidden = false;
+      feedback.textContent = error.message || '无法读取工序，请重试。';
+      showStatus('');
+    } finally {
+      if (current === requestId && dialog.isConnected) {
+        loading = false;
+        updateControls();
+      }
+    }
+  }
+
+  async function doExport() {
+    if (sending || save.disabled || (resolveDate && !confirmedTarget())) return;
+    sending = true;
+    feedback.textContent = '';
+    updateControls();
+    let cancelled = false;
+    try {
+      const totals = totalProduction?.values() || [];
+      const selection = { date: date.value, ...(!dailyTitle ? { processValues: [...selected] } : {}) };
+      if (totals.length) selection.totalProduction = totals;
+      const saved = await exportReport(selection, reusable ? scope.value : 'current', {
+        statusNode: progress,
+        onError: (error) => { feedback.textContent = error.message || '日报导出失败，请重试。'; },
+      });
+      if (saved) dialog.close();
+      cancelled = saved === false;
+    } catch (error) {
+      feedback.textContent = error.message || '日报导出失败，请重试。';
+    } finally {
+      sending = false;
+      if (dialog.isConnected) {
+        showStatus(cancelled ? '已取消保存 Excel，仍可重新导出' : candidateSummary);
+        updateControls();
+      }
+    }
+  }
+
+  search.oninput = () => {
+    requestId += 1;
+    clearTimeout(searchTimer);
+    setBusy();
+    searchTimer = setTimeout(() => refresh(), 180);
+  };
+  date.onchange = () => {
+    if (date.value !== confirmedAlternative) confirmedAlternative = '';
+    selected.clear();
+    resolved = null;
+    if (reusable) showDates();
+    return refresh();
+  };
+  scope.onchange = () => {
+    const chosen = scopes.find((item) => item.id === scope.value);
+    if (!chosen) return;
+    summary.textContent = chosen.summary;
+    resolved = null;
+    confirmedAlternative = '';
+    selected.clear();
+    search.value = '';
+    datesForScope = '';
+    availableDates = [];
+    showDates();
+    return refresh();
+  };
+  businessDates.onchange = () => {
+    if (!businessDates.value) return;
+    date.value = businessDates.value;
+    search.value = '';
+    return date.onchange();
+  };
+  dialog.addEventListener('cancel', (event) => { if (sending) event.preventDefault(); });
+  dialog.addEventListener('close', () => {
+    requestId += 1;
+    clearTimeout(searchTimer);
+    dialog.remove();
+  });
+  dialog.append(heading, el('p', dailyTitle ? '周一默认选择上周六，其余日期默认选择昨天。请核对要导出的业务日。' : combined
+    ? '导出时每道工序一张工作表，里面有人员分项、不良率图表和对比前一日的打印区域。另有全员统计。'
+    : reusable ? '选已有筛选和判定业务日，再选择要打印的工序。' : '按已应用的筛选出图，纸张为横向 A4。标题使用所选判定业务日。', 'lab-muted'));
+  if (combined) dialog.append(el('p', productionLabel ? '工序产量来源 ' + productionLabel :
+    '可绑定工序产量，或在日报配置中手填。', 'lab-muted'), totalProduction.panel);
+  if (reusable) {
+    showDates();
+    dialog.append(scopeLabel, summary);
+  } else if (scopeText) dialog.append(summary);
+  if (pairedRules?.length) {
+    const pairing = el('details', undefined, 'lab-daily-a4-rules');
+    const list = el('ul');
+    for (const rule of pairedRules)
+      list.append(el('li', rule.processKeywords.join('、') + ' → ' + rule.reasonKeywords.join('、')));
+    pairing.append(el('summary', '查看工序与原因配对'), list);
+    if (excludedProcessKeywords?.length)
+      pairing.append(el('p', '排除责任工序含有 ' + excludedProcessKeywords.join('、')));
+    dialog.append(pairing);
+  }
+  dialog.append(fields);
+  if (resolveDate) dialog.append(resolution, pickEarlier);
+  if (!dailyTitle) dialog.append(choices);
+  else dialog.append(retry);
+  dialog.append(feedback, actions);
+  mount.append(dialog);
+  dialog.showModal();
+  date.focus();
+  void refresh();
 };

@@ -1,31 +1,31 @@
 [
   {
     "path": "使用说明.md",
-    "sha256": "0457f700b9a8a72625e4f098d595adab9bd0d7e0c8a57da4146d7f8c12de3354"
+    "sha256": "ac48e3c6150c1e6b42019ba9ee78dda0d9e5fb98107e7b9e4b660c4a723ebc73"
   },
   {
     "path": "回退说明.md",
-    "sha256": "46de98ba384bb2b0be69ec8f6897982ed43710bbaff8ebd006b0f4edf8fb9c82"
+    "sha256": "e01e033ba6b6970c113478077f7b6bdcc3ca1d2868d55a76b5567f61a8600fcb"
   },
   {
     "path": "开始使用.md",
-    "sha256": "eaaaf03266a50a18a7d02fdb31d2d271a8316f08b26a29763eab3ca817e2eb14"
+    "sha256": "1170617a7842547400514f24af037d24a4504d591b2edd354fea30f7ef3302b4"
   },
   {
     "path": "每日导表配置指引.md",
-    "sha256": "ca68f7dfb1b5eee9b88312b0c62d358007d6d2afecbf52c85ad01b8283afcde7"
+    "sha256": "4b16e778def8f25bd9a8653d89a1cfe198b33ae15573a9f26695e06fc0908562"
   },
   {
     "path": "测试报告.md",
-    "sha256": "936672532a458c054169a918ade18624257e0445e37c5d13987417fd157df5a7"
+    "sha256": "cfbf311b8db087a60e2943a0e0b062dab583abb2030b8280a726de31509a6946"
   },
   {
     "path": "版本说明.md",
-    "sha256": "eaaaf03266a50a18a7d02fdb31d2d271a8316f08b26a29763eab3ca817e2eb14"
+    "sha256": "cf930abd347c0e3d17227d3be4a0ad8e540db77ef414d7b92243c81b1dfb2d69"
   },
   {
     "path": "独立核验.json",
-    "sha256": "065ea90eb315d17e33eaff6b8278486ed279deb14e913ef233db22356edd0464"
+    "sha256": "f1da3bc2b64ed023e0ca2aee66ead04c14d2d8b029e2994c2a1dc8892b747f6a"
   },
   {
     "path": "程序/LICENSE",
@@ -289,7 +289,7 @@
   },
   {
     "path": "程序/resources/app/bi-ui/app.css",
-    "sha256": "3625c46b88502ecfdd9a2fc6d636c9936031c0a6d868f918f592a216e68009be"
+    "sha256": "5a0ed982a4479fd46abc764187bd3e056fd77caa54371b65fa0254a6d48507ed"
   },
   {
     "path": "程序/resources/app/bi-ui/bi-defect-ui.js",
@@ -321,15 +321,15 @@
   },
   {
     "path": "程序/resources/app/bi-ui/chart-surface.css",
-    "sha256": "12c11ed3e6e57dec119208184685c7d4a4d30b4b75521b958a210b749c2159c0"
+    "sha256": "d541ca911cec01af56c0850c215d4383e3809d3ad8ab50dda895e087a8be3cbe"
   },
   {
     "path": "程序/resources/app/bi-ui/chart-surface.js",
-    "sha256": "b70e711710c87a40c5b4d6c1c6bfc557476d38bffad6326a54d128688464be7d"
+    "sha256": "fc7a9644c7c6d0db0b19ec021b6d80e7c78ecd6a92305769eec90f8825f26993"
   },
   {
     "path": "程序/resources/app/bi-ui/core.js",
-    "sha256": "bed8af608c26813ca877922c0190599d2b47a61bac5124d6945fa33c4262ec3a"
+    "sha256": "27b4bc87d3df00e937637e582df4be5fa1db47899e21c7bc7e9995c46e107afd"
   },
   {
     "path": "程序/resources/app/bi-ui/daily.js",
@@ -361,7 +361,7 @@
   },
   {
     "path": "程序/resources/app/bi-ui/fusion.js",
-    "sha256": "6eb1ca8cb2505e6d994d0e59b24e17aa35ee65bef21cb49342bec24d5a87d3b6"
+    "sha256": "9f9abcd206e3b86e40fc09509cef02359b5540596d91df37dbdfc89d745f08af"
   },
   {
     "path": "程序/resources/app/bi-ui/index.html",
@@ -377,19 +377,19 @@
   },
   {
     "path": "程序/resources/app/bi-ui/navigation-model.js",
-    "sha256": "f29d3e82b07aaa70f7622c5a1c366d791d25772d0e636c1d2057143289e4a826"
+    "sha256": "581ad74a8bff43ac75d49fa298ada1a79eeb1b86e96447e080f824a6ee4fbfa8"
   },
   {
     "path": "程序/resources/app/bi-ui/pages1.js",
-    "sha256": "9b6e7810ed345844c462f92e2ddfb822b5bc357787d2bc178b6451953e0ca384"
+    "sha256": "2b420baaaf227b092db9fb71c4ad162428f4b667a554b14ad004cde25af36afd"
   },
   {
     "path": "程序/resources/app/bi-ui/pages2.js",
-    "sha256": "6d74c51ee94b931fad81e4c58af025f2e94657d547fec614ace062b4f2383e06"
+    "sha256": "425b910fe1f7619a6aa26cf8bfcd616510f20b72f6c61851492df738a970a153"
   },
   {
     "path": "程序/resources/app/bi-ui/pages3.js",
-    "sha256": "b010a597dc338d477a36ecdcf535cf69de9170cb264e21d0b93c358468b5488b"
+    "sha256": "fc112de417d0829cc1ed79ab1d728fedf68e783ca1cf015765390b01623f4675"
   },
   {
     "path": "程序/resources/app/bi-ui/selection-controls.js",
@@ -397,11 +397,11 @@
   },
   {
     "path": "程序/resources/app/bi-ui/shared-controls.css",
-    "sha256": "ada03a8408bd0899fb7a38b34ebf32e4aa86c5f83370d978c94309da622b960b"
+    "sha256": "3d0a298ea861c51fbecd17c5a61be4b9fcd3e58b6dc0549430fe0fb56b567818"
   },
   {
     "path": "程序/resources/app/bi-ui/theme-contract.js",
-    "sha256": "4eedfe71a3a1d74dc92137b62c038dd04b909e745697686109d436e6824d4a0e"
+    "sha256": "8071d820ed8e5be70d22a8daf484f66ee1779a515c21865c7e9976a2ff84b34f"
   },
   {
     "path": "程序/resources/app/bi-ui/theme-runtime.js",
@@ -409,19 +409,19 @@
   },
   {
     "path": "程序/resources/app/bi-ui/theme-surfaces.css",
-    "sha256": "d20817660ce4726c95ae60e6c05d1062f1c83b21b377a25a3f04a51a7386cfb2"
+    "sha256": "b6403caeccb2f6f686309e3c10553668964352561aade7eec058194f488fa6b9"
   },
   {
     "path": "程序/resources/app/bi-ui/trends.js",
-    "sha256": "334a406c6adf77d33b06d66f02984affa5fae2019d845eb9b64ad8c09b9df1c7"
+    "sha256": "ca3af759e6a5ba8ce15911067a223bcf6220b0526b6305bc0d9e95754a98022a"
   },
   {
     "path": "程序/resources/app/bi/README.txt",
-    "sha256": "25177082bfe40b17479c1786324057e3bd1b10ae425115c3e809a1946e621e71"
+    "sha256": "9e78914d23b88e84be00d9262202ecc10447e7bf0040ae28664bc408f994d7db"
   },
   {
     "path": "程序/resources/app/bi/README_内网环境.txt",
-    "sha256": "65c6624ad3605ef9b4098984ae790b61d0a7990b63b635c9c9f0b09edf3ccaca"
+    "sha256": "e1e138f602f989e44756dd9e06f9155a2c702aef99ae0b563c90c0c11bfd6d9d"
   },
   {
     "path": "程序/resources/app/bi/V10.1_BI接续说明.txt",
@@ -533,11 +533,11 @@
   },
   {
     "path": "程序/resources/app/bi/setup_deps.py",
-    "sha256": "6c803acf46b475ef395018e9770380c4a6f813b3c61a39274734d8cc0c92dd1d"
+    "sha256": "f1dc4ea4365b807e02637e0bf85183e7b84b2fe7fb4afd85e2f5dad4ab564c19"
   },
   {
     "path": "程序/resources/app/bi/ui/app.css",
-    "sha256": "3625c46b88502ecfdd9a2fc6d636c9936031c0a6d868f918f592a216e68009be"
+    "sha256": "5a0ed982a4479fd46abc764187bd3e056fd77caa54371b65fa0254a6d48507ed"
   },
   {
     "path": "程序/resources/app/bi/ui/bi_bridge.js",
@@ -545,7 +545,7 @@
   },
   {
     "path": "程序/resources/app/bi/ui/core.js",
-    "sha256": "4385b090143c73b348d0acad188a006b6ffacd8a5b16df3284493e632ea4063b"
+    "sha256": "26f4fb842dfe80f19e4edc636be700ac885c0243860ada8136b88aea2f67eade"
   },
   {
     "path": "程序/resources/app/bi/ui/daily.js",
@@ -561,51 +561,23 @@
   },
   {
     "path": "程序/resources/app/bi/ui/pages1.js",
-    "sha256": "4d7e0eb2d3bb9506b82d81f1f76501ba80d2545595ef0ad67daa15ec6e5051c4"
+    "sha256": "6ee2b700eac77728a585d8da1f07aadf748966d4ffc7c47c438c2c7793ed91cd"
   },
   {
     "path": "程序/resources/app/bi/ui/pages2.js",
-    "sha256": "6d74c51ee94b931fad81e4c58af025f2e94657d547fec614ace062b4f2383e06"
+    "sha256": "425b910fe1f7619a6aa26cf8bfcd616510f20b72f6c61851492df738a970a153"
   },
   {
     "path": "程序/resources/app/bi/ui/pages3.js",
-    "sha256": "e23051e2aaa9d9fc25b73db4bc005d5291ef5c7d1cfd9b0bd0c5b11eb31b633e"
+    "sha256": "714921b14c3fbc3f0c441143fb427e71c6e504149144918c40b07e2e5f605833"
   },
   {
     "path": "程序/resources/app/bi/ui/trends.js",
-    "sha256": "334a406c6adf77d33b06d66f02984affa5fae2019d845eb9b64ad8c09b9df1c7"
-  },
-  {
-    "path": "程序/resources/app/bi/wheels/cp315/et_xmlfile-2.0.0-py3-none-any.whl",
-    "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"
-  },
-  {
-    "path": "程序/resources/app/bi/wheels/cp315/numpy-2.5.4-cp315-cp315-win_amd64.whl",
-    "sha256": "332f3378fe077dd850e677ec01bdcc4f22368fb5d50ef10b2c79230b1bf5a592"
-  },
-  {
-    "path": "程序/resources/app/bi/wheels/cp315/openpyxl-3.1.5-py2.py3-none-any.whl",
-    "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
-  },
-  {
-    "path": "程序/resources/app/bi/wheels/cp315/pandas-3.0.6-cp315-cp315-win_amd64.whl",
-    "sha256": "253e12cb9081b0afbac607920f6142975966bc315135e09de275fdbaa415d2de"
-  },
-  {
-    "path": "程序/resources/app/bi/wheels/cp315/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
-    "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427"
-  },
-  {
-    "path": "程序/resources/app/bi/wheels/cp315/six-1.17.0-py2.py3-none-any.whl",
-    "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274"
-  },
-  {
-    "path": "程序/resources/app/bi/wheels/cp315/tzdata-2026.5-py2.py3-none-any.whl",
-    "sha256": "b683bd1b6659ddcd810ff02ad09ba821d4bf1065072805063eb35c49617905ac"
+    "sha256": "ca3af759e6a5ba8ce15911067a223bcf6220b0526b6305bc0d9e95754a98022a"
   },
   {
     "path": "程序/resources/app/bi/wheels/说明.txt",
-    "sha256": "638efca19282168e3d846ed5d0e913807279592af784a9903e4e12d438ed55d7"
+    "sha256": "e681ec314fb32f77b3e85289e67874ea7b6cc272a23b9f215178fbc582d72a8b"
   },
   {
     "path": "程序/resources/app/bi/windows_build/QualityWorkbench.spec",
@@ -877,7 +849,7 @@
   },
   {
     "path": "程序/resources/app/package.json",
-    "sha256": "63f8e3a3750f410c90e7de911ca6a0ae4d20a10f6a39d88ac9f40c1a5f1a4cab"
+    "sha256": "7d62deb3f174cab18b0c72f2855cdb7314831350e8dfd97acf26e4468082bff6"
   },
   {
     "path": "程序/resources/app/platform/.editorconfig",
@@ -897,7 +869,7 @@
   },
   {
     "path": "程序/resources/app/platform/CHANGELOG.md",
-    "sha256": "bb985f1ada56afff16d6c5210b39c9d60cc17ed39e6a48ead3e5ba5b650f1cf5"
+    "sha256": "148a9c79f338eaccd2146e616f07137ec4ee8ce0cd0def893c66c3bcde81098c"
   },
   {
     "path": "程序/resources/app/platform/README.md",
@@ -921,7 +893,7 @@
   },
   {
     "path": "程序/resources/app/platform/adapters/encrypted/process-lock.js",
-    "sha256": "46b7d89ad63cd623ee5abbb0481a184a3651e47f025f593a1d8c149688bfac1f"
+    "sha256": "5724068aa007559522001ff8e2db8aed312ab845cbe1a96744944f70c7a8cdea"
   },
   {
     "path": "程序/resources/app/platform/adapters/encrypted/replace-file.js",
@@ -969,7 +941,7 @@
   },
   {
     "path": "程序/resources/app/platform/application/home-overview-service.js",
-    "sha256": "ca51fea63f6e93617d0daa8edeadf0fa80b4ddde6cf36c735ac9e04de829d380"
+    "sha256": "4e205faadc14841a619e5358d0fdb781ec2d63c2df75c48f81bcddf924119f5c"
   },
   {
     "path": "程序/resources/app/platform/application/import-service.js",
@@ -997,27 +969,27 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/analysis-panels-host.js",
-    "sha256": "45b60915af45bc47db8ec7560b5df4e82cec965dafdb968d099ef0a2ddbe3cc3"
+    "sha256": "17cc92372cc8d3e6f5e9b34e8ed9d09a2b2347451ec3137af8b57d8e45fe3690"
   },
   {
     "path": "程序/resources/app/platform/desktop/analysis-studio-host.js",
-    "sha256": "8c7b3f1f40508147ee707112e2f64a5c484c9863a6b92bf0d1a9f5bef975cd9f"
+    "sha256": "2a1a0d5b76a3e95f26a6e8406c0d66570f74c75d563ea1f459efcd36857cf499"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/analysis-panels-ui.js",
-    "sha256": "3ceed3a00c771cbf55bf8c78723947ad0ae4f7c75fb36871d23df7696d423ee6"
+    "sha256": "c90ab4365e2398dafe704675ef2b0c70862a5febeac000b2104df7ba6d6a02b8"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/analysis-source-ui.js",
-    "sha256": "ea58fae8f08383c4eae14369f2e7a50d46c1df794c3df8b86103993bd3818975"
+    "sha256": "aee08a92c969dac6d4fc88e132050b650665526df1e049c243bf4ee0b197fc16"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/analysis-studio-ui.js",
-    "sha256": "9efbe5021628d048a47ff9ff9d2949aaeeb9a0b5fefdd5166ceb84cd4ff6f98e"
+    "sha256": "df4568558746b7dba4daf880fbfcbcdbbe1ee52241bd9e6bdcdb58cac8136743"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/analysis-studio.css",
-    "sha256": "6d58dcd36003d82c8691d361dcc93acff5f4528761756d9ca7a9f469152ce3bf"
+    "sha256": "3d5e05e88c9de77b48101f046642994e0a8338e08cc346e3d95aa1a7fb67f845"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/assets/README.md",
@@ -1040,16 +1012,36 @@
     "sha256": "6d8b1d734d214267f45ac91fd4ad6fa30cbabf5856590aaaaa444e8c0d52c51b"
   },
   {
+    "path": "程序/resources/app/platform/desktop/app/background-reports-ui.js",
+    "sha256": "6aef4dd6aaf2efde24bb816f14ce09761cab0e3b079c753795f780d53fd32c41"
+  },
+  {
     "path": "程序/resources/app/platform/desktop/app/bi-field-labels.js",
-    "sha256": "6b66f8fbfbfedfd5c983a39c2411948d7fc52320ba308e1793984ff928a70c9b"
+    "sha256": "39d40dfb81a4de7ee37dfab606dbb94395eceae5e563c15ac5fc77e67a862fca"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/brand.css",
     "sha256": "297cf23b0e488a8f9d33aaaa3554e4ac94cff9b038663e9747a5d4dd11d901ab"
   },
   {
+    "path": "程序/resources/app/platform/desktop/app/chart-layout.css",
+    "sha256": "edc9a4f2c1374d8397a94814948284f03ae4ddcbde7e882b76a4f6115aadfe9a"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/chart-layout.js",
+    "sha256": "ff922536b289fc461145ab57314731965003208672a68f73154087e18b2a4d05"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/daily-report-builder-ui.js",
+    "sha256": "d628af798e8816b81819326d60c955d65d3a1722652056757e785a924c2d68de"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/daily-report-builder.css",
+    "sha256": "0e5f7351491bd98316e5e78c81236767941e3c0278cdf04de7908cbf6fa37ca6"
+  },
+  {
     "path": "程序/resources/app/platform/desktop/app/daily-report-ui.js",
-    "sha256": "67729a0b9aee96eaa3e86af30c82ed632621365bb5004451a2c9c3051065baf7"
+    "sha256": "2ee9e87d5f5eefc9aef141e31100455b70b4a16e41672a8cdbea4f7c73c6266a"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/dashboard-model.js",
@@ -1064,40 +1056,60 @@
     "sha256": "79fd9cf7bf2826326e1ca38223881ed1437da3be9f735e393cb9ef0a17a495d3"
   },
   {
+    "path": "程序/resources/app/platform/desktop/app/desktop-background-ui.js",
+    "sha256": "ac8ef2119163dcb31d901d0a0f416898d1a72efccdd090773413f16b332e1be3"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/employee-analysis-ui.js",
+    "sha256": "0d163b8feb6344341716afc16e4830ce0a28c69761c936c24d1951e3de46c0bb"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/employee-analysis.css",
+    "sha256": "3619f77df698e7f611bd1d5497177b0124ff89900527742c9aff616ab12b8ec6"
+  },
+  {
     "path": "程序/resources/app/platform/desktop/app/guide-ui.js",
-    "sha256": "1e606095b672aac5085a7d9fbb76ef10f0f304effdf6c56bc0f34ad8618697e0"
+    "sha256": "fe4aaeb70d60aa0f3e818c6fd0c9b515b8d8a7b45f477947448caa311b7d9c65"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/guide.css",
-    "sha256": "712d9ce8662bf09e676edc73e086f2e1ba5e85f8ac4c615b474a0caed86b1e6b"
+    "sha256": "5d7aec028f1c2a616f83e9a4e5e3abbdca5216031582f3e3b1c0de3758b904c8"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/history-comparison-ui.js",
+    "sha256": "024637dcccb644fdd6d815bc3265b53850715b9ea498cfef31b3999c35b24fbf"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/home-dashboard.css",
+    "sha256": "519a74fd96bc083d876e80eac5468b001e0e153a52760d3ec35f15b3527f2351"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/home-graphics.js",
-    "sha256": "3ba57f5154890da55466ee7c2def304108d39fc3b7216b4d5a9c83e9956f6ba2"
+    "sha256": "4735100998e4fcf6c12b865bf454295c9be80df544feb1f958ddcda6fc9c8302"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/home-studio.css",
-    "sha256": "b3cb55c9c765792fa2d10c7c9f394eae5e1656adc0490284976b60b797a0a492"
+    "sha256": "9e87ead4166f4b09d59e72473678fb24c7dcc2e5ac3891814e86525f54343817"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/home-studio.js",
-    "sha256": "724e1d0c28bd6dbec0127a8a3921a4153c3f91fa15bd38555b771cab31199efd"
+    "sha256": "7c800df7cc4f2f286117d06ea6c6e608ee7b88c895ba25fe409599a7d5a42676"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/icons.js",
-    "sha256": "d315f5f8d849dc40653182ce38a74c2fbb5c59a1b755792ea4412d40f72b247c"
+    "sha256": "f4ebb88dadc3e18c9f1b35b49a57d5f9e8a82782282c879b9daaf351e1e8f833"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/index.html",
-    "sha256": "863e37f0075092440de0360b56b689822c0a40a2a50369883f020695176eba9a"
+    "sha256": "4e3574d669bf1b5c380b336a71f810e744d5545514c9dfbaeb5e946bf9ed21ab"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/label-data-ui.js",
-    "sha256": "2bc7f47d9acbc8f10a0f5438ff48ca5dc6ae4bc0e8c436d85ac3451cf3822c7d"
+    "sha256": "3f2a4f0e384f3b8269d43347c71adece6c27c17d70c69c92475100c4381f8201"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/label-designer.js",
-    "sha256": "2c84504a457d451b6addbe39ebfc62e10e8937675a76c5cfedf590459fa238d0"
+    "sha256": "c90a65f8b507c948e6754878dfb87b4b14653d6cda84061bfe05230ee8e04d35"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/label-fit-ui.js",
@@ -1109,15 +1121,15 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/app/label-studio.css",
-    "sha256": "8e91105097ad4cab73dfd3214cb91d81b2831b8c5e9d3ec3e116e0d85194ee80"
+    "sha256": "57263dd90574d7719077f000631d7d9e2b9f686a9a1d46f75c00f9a98e1d9e49"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/label-studio.js",
-    "sha256": "0e6ad582f940d7131d907c29bf2a0e44e24a0e452c59e060b96ffb73dd6f924d"
+    "sha256": "d3d37adf904f8821fcb4826a303bda5de2f1c46e49e3dba1f98c58c55372e136"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/main.js",
-    "sha256": "6db82cea518794833cc030b6d5c724524e888c43ea8e7896864dbbab7580b286"
+    "sha256": "0cdb62290e1714bfabb882ee5bb7473ffe18ebaf4e3ed027dc52dc07b31308dd"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/module-state-client.js",
@@ -1125,43 +1137,55 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/app/module-state-ui.js",
-    "sha256": "b2211b6a8c907fd682fab35e6b901cdec34edc2329bca95d2e9d6e0ed69555be"
+    "sha256": "9195276c1465839582c3c47de1b478e0f65544263358fa4672db6b268658cfda"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/module-state.css",
-    "sha256": "e6004613d91bd3ed54ce01e54831f0a2b5e643d9a006f5fae09cbd794bdc6922"
+    "sha256": "224cef1d8b8e8cce529b61424e74c882359f756c7578ce3f5b01b03b3cb02627"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/navigation-model.js",
-    "sha256": "f29d3e82b07aaa70f7622c5a1c366d791d25772d0e636c1d2057143289e4a826"
+    "sha256": "581ad74a8bff43ac75d49fa298ada1a79eeb1b86e96447e080f824a6ee4fbfa8"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/navigation-ui.js",
-    "sha256": "fd1760b50d543b761f231a6e9c1269da4293837a74d184a323d9871e64a64a0f"
+    "sha256": "10e633d63b74653e77886766068e0176e881d34bf68b170cf5ec992f2483f44a"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/navigation.css",
-    "sha256": "aa789f9b705bf7b61f443d30c7b1d6d6ff56413d08071e55561dedfbbf189815"
+    "sha256": "3837ad78f0d23dfe148c034748f42a0e6a7b1c9565da26d72f87de7174d19f29"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/period-switch.css",
+    "sha256": "f647eb02b849f0b81097395fea5168f86cafdbfdf5fb75d6bb67729f20008342"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/period-switch.js",
+    "sha256": "77cabab0c058d292eb58e6a886177df5057b0c196e270ac61f76cfc928acc69d"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/preload.js",
-    "sha256": "374daed8dac55c74807da7c63a9a4949b8beee0e4d695f1993bbc8dd6b76437b"
+    "sha256": "04037825203460a81b4939221cba4ed6a6690147f5fb683ca6a810f39a62d7ca"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/quality-ui.js",
-    "sha256": "6c967d19b5d3b5014fd0f0c4a99366a167b31de500647ef9ca63393a99befc1c"
+    "sha256": "d6d59506bd57e72e21723364daf972ec3da1f21098198a4a930b5159882ce872"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/quality.css",
-    "sha256": "3c06a48de1291e8bbbbedf7c92ffeb9c780283f7899988307b33669b5fc3b87f"
+    "sha256": "21bd90ee39fe996101e47e28dab906219a2faa4f74cf0bd2543f421d7416ee15"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/reference-home.css",
-    "sha256": "20a746700e8a55627dd524958dcdd4fac2c7eb2958678ef7d2503100e41f48e0"
+    "sha256": "10dfdbb2072e489de1df40e67730a34770577bbef5d92aa383f80cfac3536a21"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/renderer.js",
-    "sha256": "934162118a811920c8c5e602ca3d449acf4e94546b5bb2fd09c4bf57a644aa86"
+    "sha256": "2a616a0e8ffc8e0e0c81d232b1e5f992a9caede16624be9323e317d2a5d49834"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/sidebar.css",
+    "sha256": "848ddc78361bab90123f75d5bb15d30be1e9fbbfddfd6cb1a35feb899edf61dd"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/source-choice.js",
@@ -1169,19 +1193,35 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/app/styles.css",
-    "sha256": "62d938985d3c02445809ac6d703db60dd0e9a7e100f68bb32f6fc1705bef6f9f"
+    "sha256": "9640794a20c1e25917c03d6dff033ddca64e5db0c87c214668521ddf876afd59"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/app/toolbar.css",
+    "sha256": "4e895574f2e17ef40fff686adf252d5536fddeec9f440b9001c6105d0ddf4369"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/workspace-bi-view.js",
-    "sha256": "fb2fbf5d779351204d6e23d069f95679b9a2e86887cea42b4527a11b89480ad6"
+    "sha256": "9acb32c9162f1aafe5d4e6a514a25cd2db1729600af4b08bb8b03ee9f5e71e93"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/workspace-manager.css",
-    "sha256": "d1e9a85ce37678c3d666c182260bd79832e901872ac0466ac53cdf9eccae53c5"
+    "sha256": "f47a54f26828e2ab798ffa53d3e6688f7bec9a9b98701a5b8ddc8f58a23cb231"
   },
   {
     "path": "程序/resources/app/platform/desktop/app/workspace-manager.js",
-    "sha256": "5dec2990c728a01b7d37e9963c31cb87c27ebcec33857dcb59f087664365351e"
+    "sha256": "79e02b85e48185ffe8723f44e1b19cec2d31808400a7d3e4dccdd47891c1e4d7"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/background-reports.js",
+    "sha256": "b69c5855b7f1458770df535e46ff139fd6649f66eadda03c60044dcaff8011b1"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/background-runner.js",
+    "sha256": "4c3d9d5a3833b57fc5aa26bb83da7eab36395748c433cb01ac06a1c4f0c851d2"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/background-tray.js",
+    "sha256": "97c966de7769697023b5caf893b0e71797ff633824a62fdd728b4d274f39ade7"
   },
   {
     "path": "程序/resources/app/platform/desktop/bi-client.js",
@@ -1213,11 +1253,11 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/bi-fusion.js",
-    "sha256": "6eb1ca8cb2505e6d994d0e59b24e17aa35ee65bef21cb49342bec24d5a87d3b6"
+    "sha256": "9f9abcd206e3b86e40fc09509cef02359b5540596d91df37dbdfc89d745f08af"
   },
   {
     "path": "程序/resources/app/platform/desktop/bi-home.py",
-    "sha256": "38a55c772261d22cf4d24c01eb44bcdab1a71e411eee0c88c88a18aebfb1e74b"
+    "sha256": "aef9fa938d720968b9b107252fcb28e9317e32a0c8d89943ef018570ec4e2a4f"
   },
   {
     "path": "程序/resources/app/platform/desktop/bi-host.js",
@@ -1261,11 +1301,11 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/chart-surface.css",
-    "sha256": "12c11ed3e6e57dec119208184685c7d4a4d30b4b75521b958a210b749c2159c0"
+    "sha256": "d541ca911cec01af56c0850c215d4383e3809d3ad8ab50dda895e087a8be3cbe"
   },
   {
     "path": "程序/resources/app/platform/desktop/chart-surface.js",
-    "sha256": "b70e711710c87a40c5b4d6c1c6bfc557476d38bffad6326a54d128688464be7d"
+    "sha256": "fc7a9644c7c6d0db0b19ec021b6d80e7c78ecd6a92305769eec90f8825f26993"
   },
   {
     "path": "程序/resources/app/platform/desktop/embedded-scripts.js",
@@ -1293,23 +1333,67 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/analysis.py",
-    "sha256": "1e0ebdee248c166b879349986f9a59de4d41fd5d1a6fca1ecc897c2bfcae205b"
+    "sha256": "a6e63a43bd371d2c3cc07a188d305aa0f968f566d28635ab66b2c9e9d347c897"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/builtin_daily_layout.py",
+    "sha256": "099f8e2200618393940ec2ce483031ee1e0bdcaf092534598d3518654dfe359e"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/combined_daily_report.py",
+    "sha256": "d226151551fcc96e2cf20c305e64e64c91d1a109182a6440045026fa32a83e3f"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/daily_display.py",
+    "sha256": "f308d8a7308126232b3b8683dd31932e39ff1b0b2428dc146e1608b6309281df"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/daily_process_a4.py",
+    "sha256": "36fdcaae6753eccf780f2ba2f149e3997388cd7fb7dea15b8525ce16873a8a2e"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/daily_report_batch.py",
+    "sha256": "66c6f4c901ec1569ed7dabe3dfd2a2b5fb99ee7877ab3b9f784d52fd62acc8cf"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/daily_report_builder.py",
+    "sha256": "ba4983778d44073b3156e72143a504d550cbbc5604bd6c64bf4c54be2ffeb39d"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/daily_template_report.py",
-    "sha256": "dcc27e6cdaec2f297c6c523e23a0193aa67a4f048d22623804c815620f5ad088"
+    "sha256": "7921222eb778757d8ab498aea30468b4383090151156f45f0a4fce3e2f29ce01"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/employee_analysis.py",
+    "sha256": "2f3665295d5211afccd2c8ff42e5e0ad504df2509ebc10646b2c0fba89b5672b"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/exports.py",
-    "sha256": "75027d7be3f7cb0afb48f0da230b0ca001e9c89b7f481d33ac5ee11080400936"
+    "sha256": "91bc58e8b64c2c5261c1037a6abe19ac8d5f4354bb89d8a82ddff294b5dbe760"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/five_process_rates.py",
+    "sha256": "81c59e3152eb77c64daab9d891afba08a40a367f60d36545d0421f0bdeb8ea36"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/grouping_semantics.py",
     "sha256": "80fb79c69e8cdf2e0b11949d5f05a8a4fe2280862afd5fe237925a1b64fb8816"
   },
   {
+    "path": "程序/resources/app/platform/desktop/lab_engine/history_comparison.py",
+    "sha256": "33aeef009e0bb87c509c47448c33fedeb7997b5d77d54eea8a5c7c828c23694c"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/history_comparison_report.py",
+    "sha256": "b51433d4b90b352bf645fcf63938058f3dd3de408fb293a83a546bdbcd5909b8"
+  },
+  {
     "path": "程序/resources/app/platform/desktop/lab_engine/home.py",
-    "sha256": "2e45c556b735a59257c8649763febb85d7305a78653b0015f74463f62951a268"
+    "sha256": "bccc8cd92f0e1a2b1a3ab3c21b1b8181d5a6fd2104939dcf656f6ea5fe7f1171"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/judgment_calendar.py",
+    "sha256": "9194bb557629f2c60534c647006c4355791f4545558d1d7dbd74eb8d8556aaa3"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/manual_production.py",
@@ -1317,39 +1401,75 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/original_report.py",
-    "sha256": "6655fdab57ce76d9da969dd7cad269ddf968479853736f20bc47d9d91ca264d1"
+    "sha256": "9a930689ba013979bf81ec428dcac421ce91d29d1f01c35deb7a313210a43b69"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/process_daily_comparison.py",
+    "sha256": "f88277494c95edaeac2015e83c54dee3e04a884030ae776ad9f49fbecf85882f"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/process_daily_print.py",
+    "sha256": "1d9f826e1e31066407c6210f27e80acd8549667a65f3ca5f1eaf2af52d43c49f"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/process_personnel_matrix.py",
+    "sha256": "a97b6cde6705c6d7c99bde3e28869a1314ea5b84925c64faeab16c109a03d536"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/process_sheet_merge.py",
+    "sha256": "c4ff1d1c861118e266721d35f47e4ee19d10be877d7dd89be8fa4c0e4ebf33b5"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/production_binding.py",
-    "sha256": "c1e1b1fd9345533efc5ab3cf33de1a7d3addeef9e8dfd334aa05d3c5e4e3ab32"
+    "sha256": "c99f2b83ba549ee358c5e32fbf83e5b498991f94c432e0c6699cd422b5e05897"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/production_paste.py",
+    "sha256": "90aae9c7cea25dd8886c934af78034763c8c2ea9d1f272d15df8d19c62554cd6"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/quick_report.py",
-    "sha256": "af33a4590120cf0473ee2251ddf092248440773478200cb09c74b835689c0e93"
+    "sha256": "1114b027c6b8e1752bd6d0ee460dff1fa7bccc08308917af1a4f5ab0f8ae1118"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/rate_report.py",
-    "sha256": "ac8529941df397353f6a780b5386fa2a2dcb8bf20a58a43d27bc3a462ae6853b"
+    "sha256": "b699c5fa892b8daccaa1a00a61cb3f3016787a8f6bd465176a0e795132ede269"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/reason_column_report.py",
-    "sha256": "0032d4e88afc1d1f276ec01467357ccbc2aa7a19fc0d74b7ea5da2f7e71e2509"
+    "sha256": "0ed555c21c7f34f6ea17e8402ed82681c93bba96e41a5eaddba1c9ed1f0ec117"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/responsibility_fields.py",
+    "sha256": "f9b68dcd98a512df5839b38086e10ce5771c18b74c89a1ae1d387061e3ca5756"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/service.py",
-    "sha256": "77af114942be51104c90d288e36c27f79b5126914ae80a1052cc639059aa923f"
+    "sha256": "2e723e847529e402ef12921bd5b36cb82519a444a6ff1fcd230b899dfaed0648"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/shift_calendar.py",
     "sha256": "6cc31ea5e05f81e77ef1f6784c70f5ee4fba6531f74b0ddfa3bdb61d52d6a5ab"
   },
   {
+    "path": "程序/resources/app/platform/desktop/lab_engine/station.py",
+    "sha256": "08a4cdf11654f61390a92d9b0b5bb7c7f1e7a5e796df0df86c73f3c98ff2ba99"
+  },
+  {
     "path": "程序/resources/app/platform/desktop/lab_engine/store.py",
-    "sha256": "7178b47bcb6d6672679668db9cd6bed2eb8b9d4fc42878b775b04ba3830f2aef"
+    "sha256": "3242b8315fbfc24349a1b030b440144452c2e434888db3801330d8a52e254d38"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_engine/tabular.py",
-    "sha256": "c95decce98971f61899b6b368c1461003bd8a948ceb17229b9b39842d988bf85"
+    "sha256": "5b8a4660adbd65fc9a63240ffce0c6ba0f84c475bda10a3c6fb9c9dc64669623"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/weekly_quality_report.py",
+    "sha256": "cd99a766485f50f02f504ad4ffa852477968fe73da87ab87c3403f365475ebb5"
+  },
+  {
+    "path": "程序/resources/app/platform/desktop/lab_engine/workbench_chart_sheet.py",
+    "sha256": "26a950585c6a119f073c058b57117b14be2b59a305e12d474e33c1d446b95c92"
   },
   {
     "path": "程序/resources/app/platform/desktop/lab_preview_worker.py",
@@ -1361,7 +1481,7 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/label-assets.js",
-    "sha256": "b57c9592b6e17bdf050195bfa9aaecf3bec4c2ca6dbfc9a086de6546fb63e434"
+    "sha256": "4639d417d73fa49e3342a006420ee04709c1c3cf76a9dfab7f67cd3155a99e0a"
   },
   {
     "path": "程序/resources/app/platform/desktop/label-encryption.js",
@@ -1381,11 +1501,11 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/label-render.js",
-    "sha256": "abf6e90b097d8b02ac42fb26aba6306496d7703fc63454b91e52d42c6e3e304b"
+    "sha256": "7f4514bbfebcb3facf540fccff52e03241956a6c5a5a496a455caeda71abc898"
   },
   {
     "path": "程序/resources/app/platform/desktop/label-workbook.js",
-    "sha256": "ee72ec88881eaf9b5f73d31a530ca2fd0176db5081c3a5af6260002f3c893814"
+    "sha256": "c1b508bc00ee4433c7f098a3fc89a9090794ff3c8a439eda82f73ef483b70cac"
   },
   {
     "path": "程序/resources/app/platform/desktop/legacy-charts.js",
@@ -1401,7 +1521,7 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/legacy-host.js",
-    "sha256": "75088430abada66744e1e994065e765b3f553c744c19f52dd479a9d0650797d9"
+    "sha256": "55018c4a1e79dd6a1084f49de8405fd7035b4ab5b497b46a7ff075f59df70d67"
   },
   {
     "path": "程序/resources/app/platform/desktop/legacy-preload.js",
@@ -1409,11 +1529,11 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/legacy-surface.css",
-    "sha256": "ef9d97b58a2d88e4edf9f4fad702a6525ec0240d4d842778b22bc490b667fd3b"
+    "sha256": "915cf568ef6d31e67b57c49018703b83c6abb797cc9ed3a75002890639c12a5b"
   },
   {
     "path": "程序/resources/app/platform/desktop/legacy-surface.js",
-    "sha256": "d1c0324bc817f5313914cc95c2cd9f315bde6e66cedda76fd4e18230a168907d"
+    "sha256": "555da75b4b67ca5453294a3af0bf64ccdde3e83638db5b80683a72e72983fa2a"
   },
   {
     "path": "程序/resources/app/platform/desktop/managed-bi-preview.js",
@@ -1421,7 +1541,7 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/managed-workspace-host.js",
-    "sha256": "5afed20949c19e3980296b998c86bf2b686c7af773c0760b524acd72a83c7e14"
+    "sha256": "409fbfb7ebe68708e397d881a9093efdeeab5e20816fbec65283d5a58363ce61"
   },
   {
     "path": "程序/resources/app/platform/desktop/module-state-host.js",
@@ -1437,7 +1557,7 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/shared-controls.css",
-    "sha256": "ada03a8408bd0899fb7a38b34ebf32e4aa86c5f83370d978c94309da622b960b"
+    "sha256": "3d0a298ea861c51fbecd17c5a61be4b9fcd3e58b6dc0549430fe0fb56b567818"
   },
   {
     "path": "程序/resources/app/platform/desktop/single-instance.js",
@@ -1449,7 +1569,7 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/theme-contract.js",
-    "sha256": "4eedfe71a3a1d74dc92137b62c038dd04b909e745697686109d436e6824d4a0e"
+    "sha256": "8071d820ed8e5be70d22a8daf484f66ee1779a515c21865c7e9976a2ff84b34f"
   },
   {
     "path": "程序/resources/app/platform/desktop/theme-runtime.js",
@@ -1457,7 +1577,7 @@
   },
   {
     "path": "程序/resources/app/platform/desktop/theme-surfaces.css",
-    "sha256": "d20817660ce4726c95ae60e6c05d1062f1c83b21b377a25a3f04a51a7386cfb2"
+    "sha256": "b6403caeccb2f6f686309e3c10553668964352561aade7eec058194f488fa6b9"
   },
   {
     "path": "程序/resources/app/platform/desktop/workspace-controller.js",
@@ -1466,6 +1586,10 @@
   {
     "path": "程序/resources/app/platform/docs/A4-CHART-METRICS.md",
     "sha256": "960e0911ecca2f372206b6f40c02b11bc67d014926582884918626b5117f8fb3"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/ANALYSIS-HIGHLIGHTS.md",
+    "sha256": "0640c103fcc549b47a46d25374cb4840c93a6558fc1d3e9bc81b410e8c979136"
   },
   {
     "path": "程序/resources/app/platform/docs/ANALYSIS-PANELS.md",
@@ -1500,8 +1624,28 @@
     "sha256": "67232955739e302f54cc9b89a9aa43073043effedef5c78d57db439df16444d8"
   },
   {
+    "path": "程序/resources/app/platform/docs/BI-PERIOD-FILTER-REFERENCES.md",
+    "sha256": "e67c97bf51ab8fe505fff4e0baac1df43b023fddae4a2b327726dbcc7c578d89"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/BI-QUICK-FILTER-HEADERS.md",
+    "sha256": "ce5611401716573ae598cd1a44863a3879849de9d7ce02019cb70b1aaa725adb"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/BI-ROW-DETAILS.md",
+    "sha256": "2204b5125ce8553a55ef86af40f00aedd798ce0708e06566f5f33e709592a427"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/BI-SHARED-FILTER-A4.md",
+    "sha256": "99edd9b996f1e920e55956e996a1b55e665814a753ae7d6918fe0a2318cd07b3"
+  },
+  {
     "path": "程序/resources/app/platform/docs/BI-WORKFLOW-REVIEW.md",
     "sha256": "3ccc60f70d392dac5a50e1a4ce9b8f52c6c5bbfb5c66c726d207412ebf7a9fd0"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/BI-WORKSTATION.md",
+    "sha256": "1b4a3ea60458b278fc424fd74de9de45f747a407ee3205ca0a61ed7669a1a269"
   },
   {
     "path": "程序/resources/app/platform/docs/BUILD-AND-ROLLBACK.md",
@@ -1516,6 +1660,18 @@
     "sha256": "a72cda16c9f2ccf58b0adf81f32782714ad229f155bae525def4dc9039ad6b3c"
   },
   {
+    "path": "程序/resources/app/platform/docs/COMBINED-DAILY-REPORT.md",
+    "sha256": "63135e12b6d1f5e5325a14948a8aa97df2d8d70c28abe32d649947e08e3faf36"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/CONFIGURABLE-DAILY-REPORT.md",
+    "sha256": "c758d6963a9fd4fd90a4776ef1349418620a170138bdbf3f6c17b3279340bddd"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/DAILY-SUMMARY-A4-PRINT.md",
+    "sha256": "9a85877324c1a5b807a866537448a28f870a199738d7b5e2678b1a4c0c4193d2"
+  },
+  {
     "path": "程序/resources/app/platform/docs/DASHBOARD-REPORT.md",
     "sha256": "5f813326f90fa52ce94c77fc04c0f8227c60f9548e4ac4fa95be3b04ccada0dd"
   },
@@ -1528,12 +1684,16 @@
     "sha256": "e1b95a4d569a1f0cda3b1bea42eba3996deffa644d4635089c71974643855b6c"
   },
   {
+    "path": "程序/resources/app/platform/docs/EMPLOYEE-ANALYSIS-GUIDE.md",
+    "sha256": "7778b994c4c2a9bfb0b01a10e38a4b601adda6c4134f934bd67ddf9b69691330"
+  },
+  {
     "path": "程序/resources/app/platform/docs/FEATURE-GUIDES.md",
     "sha256": "89eb695850228f7a40cfea8eda4363d16ec29bc131a10fc6bca414e0cf93ede5"
   },
   {
     "path": "程序/resources/app/platform/docs/FEATURE_MATRIX.md",
-    "sha256": "3340e8f31b6693baaf150bba0483579b3f5edfab7e9f1f5d4ccc48ea6dabd5fd"
+    "sha256": "ab61fbe2cf55f1275235955cc072c239bb351fcf1273002926d3bc2933ca6cd7"
   },
   {
     "path": "程序/resources/app/platform/docs/FILE-ANALYSIS-STUDIO.md",
@@ -1552,8 +1712,36 @@
     "sha256": "489f53d118c96aa9b2f04a6f04e587e4a60b1b69d6bf679d03fb330404783f00"
   },
   {
+    "path": "程序/resources/app/platform/docs/HISTORY-COMPARISON-EXPORT.md",
+    "sha256": "afd183ee35c3630276489a754c161ab22341f59e26905d99bfa883a575d7ca5a"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/HISTORY-COMPARISON.md",
+    "sha256": "38b0ecb3d46e569b1f7af4ce6add9a2db9f6e46d1e14f78b226e9cc44ec75a97"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/HOME-ANALYSIS-FRONT.md",
+    "sha256": "1d1c752befe17b6d84b3e34492015a6525690548d333b66c69ca9ec0bc3732ad"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/HOME-DATA-DASHBOARD.md",
+    "sha256": "27cac88aa07e871273b1daadaa4c34c0da0cf10809f1cad1c489ade8d6f5912d"
+  },
+  {
     "path": "程序/resources/app/platform/docs/HOME-DATA-SOURCE.md",
     "sha256": "fa021d7918bad3c28c8d38c95344ed72242fec03b05b209da1b2093d1f6ebd65"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/HOME-LAYOUT.md",
+    "sha256": "18a1b3b03b82a9608c8e0cda43b7e0ab8534c02a5e68f296c3463cc793cc5eba"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/HOME-PERIOD-OVERVIEW.md",
+    "sha256": "73e9761960c212cf51eab9a92191284006a04335d37b139ef891952be22a2478"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/HOME-RESPONSIBLE-PROCESS.md",
+    "sha256": "3b221c30bca38e4cd80fc6681f5d39267a4c9230fc69e1de9db3db5c4ea5f3bc"
   },
   {
     "path": "程序/resources/app/platform/docs/HOME-STUDIO.md",
@@ -1561,7 +1749,7 @@
   },
   {
     "path": "程序/resources/app/platform/docs/INHERITANCE.md",
-    "sha256": "beb2b264c20860123fb11d1e67e869cf598d7f7fc23c49bf31acf8459cdea390"
+    "sha256": "c32b5241bf0a59c5a369179f33378917b169a8b76e0d218cb0fe64d9cbcf51ff"
   },
   {
     "path": "程序/resources/app/platform/docs/INPUTS-AND-BRAND.md",
@@ -1573,11 +1761,19 @@
   },
   {
     "path": "程序/resources/app/platform/docs/LABEL-STUDIO.md",
-    "sha256": "5e273f2f1c26418e2ab6f8b6f8c79e82ae6b24490dff4836029d59b71cf7f569"
+    "sha256": "743c1dd76b75f945628ad635b2040c36f9c4c3fcedbd8706969bf7000ee2cbcd"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/LIQUID-GLASS-THEME.md",
+    "sha256": "9ba897c2993a7cf9699fce06246be22c50d458f471ecf78df6c8c700978155d4"
   },
   {
     "path": "程序/resources/app/platform/docs/MIGRATION_GUIDE.md",
     "sha256": "b23413c0eba99dc84d74e988f7cc2a222205e0dc7091bf63f779756cdb895b83"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/MONTHLY-FIVE-PROCESS-REPORT.md",
+    "sha256": "e6d9c73086d8f91593b39a99e3736fbf8cba5c0b87f026567085c1953ae092a4"
   },
   {
     "path": "程序/resources/app/platform/docs/NCX-AND-EDITING.md",
@@ -1590,6 +1786,14 @@
   {
     "path": "程序/resources/app/platform/docs/OPTIMIZATION-ROADMAP.md",
     "sha256": "2f529309301d88beac76d7738fdf80618e9b0ee650c6ada15edd377714a8aa80"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/PAIRED-DAILY-REPORT.md",
+    "sha256": "348b64e8068854f7f267c52db2135d4612ceb4e0744714b80a805403d41f3e14"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/PERIOD-SYNC.md",
+    "sha256": "0fd97ad1dac3975ccea94c73bd98394801368ab19b4a8ebbc6711b3c77690621"
   },
   {
     "path": "程序/resources/app/platform/docs/PRODUCT-TYPE-LABELS.md",
@@ -1620,12 +1824,40 @@
     "sha256": "c294c1ae12e34dc0b799ea555fbfabfdcab4b48cc0092b4c166ac0d7cdcba958"
   },
   {
+    "path": "程序/resources/app/platform/docs/SINGLE-PRODUCTION-WORKBOOK.md",
+    "sha256": "13682e4e25b04656251991e8407fae5da46c84b2338fcf48b07450cccf13c7bf"
+  },
+  {
     "path": "程序/resources/app/platform/docs/STORAGE-CONVENIENCE.md",
-    "sha256": "74a3b43d48d00c70f2acc580dd59a42b1dd9a98032a0923f4954051514885519"
+    "sha256": "b412e51c8a771b56f8efa50ec810bf992c964567b716d1f9dea23e8ad1090a03"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/SUMMARY-A4-RECTANGLE.md",
+    "sha256": "0a2f1e37b6fc069f435c482396eee9ff849c62ad4b78591eac4a175f163ae506"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/TEMPLATE-PROPORTIONS.md",
+    "sha256": "83d02a28932274a2872002aca79a3a1767438355f8e47618e6f5d7bd16a37d38"
   },
   {
     "path": "程序/resources/app/platform/docs/THEME-CONSISTENCY.md",
     "sha256": "7a39a774ea32c8654bb6175ddbffbd9abfee6a53db27b616ab7c48148a9d8e07"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/TOTAL-DEFECT-RATE.md",
+    "sha256": "d326f1b38dec1846881966231cf9f0df2081f1968f0b8adebdef341150ab8292"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/WEEKLY-QUALITY-DETAIL-LINKS.md",
+    "sha256": "1cdec6f5913fd452663de259bd28a67a6e0d97099f236195558069902551bf4a"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/WEEKLY-QUALITY-RANKING.md",
+    "sha256": "aad51d233391d3b49b2a8d40a159b2254af47fb3cb0c415cb3a1b198c31dc62b"
+  },
+  {
+    "path": "程序/resources/app/platform/docs/WORKBENCH-UI-CONSOLIDATION.md",
+    "sha256": "ecc761945e73769994b8a7e8191473d1b12df96adfea597d78d814688f4b2ca7"
   },
   {
     "path": "程序/resources/app/platform/docs/WORKBENCH-UPGRADE.md",
@@ -1649,7 +1881,7 @@
   },
   {
     "path": "程序/resources/app/platform/domain/a4-report.js",
-    "sha256": "30dfb2ea703f65de36acea236ff8cfd3f9b967a359875b8a32f82b7842b483b1"
+    "sha256": "eaf5a3ab2fec83fded491371a78038bd59c28eb52f164fce26b8d43aab683024"
   },
   {
     "path": "程序/resources/app/platform/domain/analysis-calendar.js",
@@ -1657,11 +1889,11 @@
   },
   {
     "path": "程序/resources/app/platform/domain/analysis-panels.js",
-    "sha256": "666e53fb8e1cda0d4b64b2bd2d55da7a9fa25aa2839fec33cb6423c4b7afa5cc"
+    "sha256": "65afa7afe0ce70c1fcfc794db0234bc2a8adb00fad9d65f1dbd2ad08a906a4a3"
   },
   {
     "path": "程序/resources/app/platform/domain/analysis-studio.js",
-    "sha256": "bbabc1199b6db5a374220df00f578dc6a1ce17272382d35bf220ef4ecc012c7f"
+    "sha256": "e1b75cf747e01ffd967dec73002f636d304ae9bdc0f4ca6a37618a0cc46b2928"
   },
   {
     "path": "程序/resources/app/platform/domain/bi-export-filters.js",
@@ -1693,11 +1925,11 @@
   },
   {
     "path": "程序/resources/app/platform/domain/guides.js",
-    "sha256": "856aab9eadfb2ee9d1773fc160f7513c22f68ca63e2189b725540fdf728350c8"
+    "sha256": "cd37b16a7cba2753733b39d2fcb8fe0aa3394467e73404ca25b251f34bfee905"
   },
   {
     "path": "程序/resources/app/platform/domain/home-report.js",
-    "sha256": "30176d822b58a8d9174674416f9867e429b27be7ad05644e772ba75f6d0d765d"
+    "sha256": "57d9f465ea3f35e694e39102f6827436387712a802685b0b1ce6217691affc05"
   },
   {
     "path": "程序/resources/app/platform/domain/home-source.js",
@@ -1705,7 +1937,7 @@
   },
   {
     "path": "程序/resources/app/platform/domain/home-workspaces.js",
-    "sha256": "51014be347681a09f1abf271d7e42cc828461f29b8b9b13a3a263393e908a2e9"
+    "sha256": "c878c94aa9efbadccc3f348b9fdafaba43b3d9c7e07379f39ebacc272ba71936"
   },
   {
     "path": "程序/resources/app/platform/domain/identity.js",
@@ -1757,7 +1989,7 @@
   },
   {
     "path": "程序/resources/app/platform/domain/module-state.js",
-    "sha256": "550ab50fc4dfc01424d71abc35a04da91afc122d75be4711d05bb64138825f11"
+    "sha256": "f9d0349d410a4818ab473d008a39e242fc80755dace358a5e9c0ead2b50aaf10"
   },
   {
     "path": "程序/resources/app/platform/domain/validation.js",
@@ -1849,7 +2081,7 @@
   },
   {
     "path": "程序/resources/app/platform/package.json",
-    "sha256": "e0cab1ffa322871455e7aea6dd6d6b9099069c2c575933a3bbec7295e01709d2"
+    "sha256": "c540eb3d4661f2e62f7ad02482fa8f9b0b439416cd743a56b72092625696701d"
   },
   {
     "path": "程序/resources/app/platform/ports/contracts.js",
@@ -1861,7 +2093,7 @@
   },
   {
     "path": "程序/resources/app/platform/scripts/browser-preview.js",
-    "sha256": "3a035fd78225fb6e5abeb47963412385a20d21654c185c2eb944512661751229"
+    "sha256": "b96c34bba19dfa21cea87737080618870fdd055fa16d3c15ad6a3f7c6ad50cf0"
   },
   {
     "path": "程序/resources/app/platform/scripts/build-offline-desktop.py",
@@ -1909,11 +2141,11 @@
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-original-report-integration.py",
-    "sha256": "029d40d1dd0936f6eb825d284bcc53e7890fda9c407e3456ee0cca238a7dad27"
+    "sha256": "102be87bdc26a7c4bde3e6c210da11b97ada7cca81e74e22f9a610ea0486e2ad"
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-panels.test.js",
-    "sha256": "5fc7cda3aaf2ed7aeac65533562c48fd9ead455dd3d05c3ee4cce174bfa7b3ba"
+    "sha256": "3a6e656d4f84961e5b74db8dd6d7396717acaaa1baf3e74388245a06dc77429d"
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-report-integration.py",
@@ -1921,15 +2153,15 @@
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-studio-integration.py",
-    "sha256": "ef5cbaf8b7b862d5460db7d77c9b1b91f99ee2a688556ea26537653cda57d189"
+    "sha256": "9caaa8ca47bbc59e2c0231f86ae6d8c1612ca002377bfc779b812a79d5630068"
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-studio-ui.test.js",
-    "sha256": "1b78dc2f6898ef158b5db7b58d90bebd94f3ba26eb40b86e143918c99f3b88d2"
+    "sha256": "9106c5ff534586ba4b002b4ebb2f7bb66cd7f46beddbb4b3bec1d3d543afcd5a"
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-studio.test.js",
-    "sha256": "9a53525cbd1ed70b59c97d0308dd25bd26a246d6c442c9bc0c216829da0e42f7"
+    "sha256": "4cc6bd8ca6b3117111105b9a46efce8c95dbf76a51c3852b49747aa6c6f2ae97"
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-template-map.test.py",
@@ -1937,11 +2169,19 @@
   },
   {
     "path": "程序/resources/app/platform/tests/analysis-worker.test.js",
-    "sha256": "c2c1ed4a401bd218bb9ee62f96b5395aca2ab71aee55b111c487a80403865554"
+    "sha256": "0d8cba9bab9133176be06b20ce087143dd0dc2d1a4b6326b97e8c8a05bb25624"
   },
   {
     "path": "程序/resources/app/platform/tests/appearance-fusion.test.js",
     "sha256": "339beb218827598c3b93a4a42beec8c8f17522bc387fd7463117c3b2352c18ad"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/background-reports.test.js",
+    "sha256": "81e19090775b7ae4bb25a1d83f0e4928666783456b0bf6140b72d0083c7d5799"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/background-runner.test.js",
+    "sha256": "37bafdf054c8e12e72be464ab98e7f388c32e4d50325010f42dddc0bb9dfcd4c"
   },
   {
     "path": "程序/resources/app/platform/tests/barcode-integration.py",
@@ -1969,7 +2209,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/bi-field-labels.test.js",
-    "sha256": "6305e575e98f22ba9541ddc4a7a5c082afc50361d3305d85420572956e600706"
+    "sha256": "095066985f35581126d5b89d54d1b3e2dd8a29788703404f9121218f8504b879"
   },
   {
     "path": "程序/resources/app/platform/tests/bi-filter-guard.test.py",
@@ -1977,7 +2217,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/bi-home-integration.py",
-    "sha256": "b117c2cf72e9f6046c2d97ea99506b0d49c95f4563c0d9e580290cd67d721b40"
+    "sha256": "de31924f7d63ee110a38fb38a1304a2c3608683e2a5b35e346a39946bfb142b8"
   },
   {
     "path": "程序/resources/app/platform/tests/bi-inbox-integration.py",
@@ -2037,7 +2277,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/browser/designer-check.js",
-    "sha256": "b9ae820fb0577095fed55d5dcc14b1c81a2535aeea0091f7f7cd79d131e8aa4b"
+    "sha256": "15be13b65cc1f1b4c03437224d04c4b827151d00f58663044745b35c6737f85f"
   },
   {
     "path": "程序/resources/app/platform/tests/browser/free-label-check.html",
@@ -2045,7 +2285,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/browser/free-label-check.js",
-    "sha256": "3eb88b7a761026485033cfbab182671354884e3cd6ce919b0b35d74102f117d9"
+    "sha256": "356880a24724dea9d24a067b3a280c250e1c3589b6daa18c7e746b560a917075"
   },
   {
     "path": "程序/resources/app/platform/tests/browser/home-studio-check.html",
@@ -2089,7 +2329,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/browser/state-check.js",
-    "sha256": "90f46b009d2d797ecf01e80e814429566a800fd5b47a9df4f43cf3d61abb3ebb"
+    "sha256": "b4896cd37a3c3a98a648552c8f7114463dcb61a94541731a1833823e55ac4cf9"
   },
   {
     "path": "程序/resources/app/platform/tests/browser/surface-check.css",
@@ -2109,15 +2349,35 @@
   },
   {
     "path": "程序/resources/app/platform/tests/browser/workspace-manager-check.js",
-    "sha256": "bafa492a45aeb630dfb5f8fffd9caeea3ca1aab1d65d5b133086153eac10ecd7"
+    "sha256": "2cdb9aa4cd17f08e1011fd652aea60ed45f74550756cd4d1eabf6222b5a202c9"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/chart-layout.test.js",
+    "sha256": "b69dbb92b11138f260a3858f5943b541958646f076ec82b2190c4d2d52ca575f"
   },
   {
     "path": "程序/resources/app/platform/tests/chart-surface.test.js",
-    "sha256": "dd0bb2c8f444c13802b29e371941a5ff5d69235d1f54bfaf9a2c6de667fe0598"
+    "sha256": "75676ce9e3610bbdf4a434c69de111a2292ba9c2c4685b827f42a0228fa6ff49"
   },
   {
     "path": "程序/resources/app/platform/tests/cli.test.js",
     "sha256": "9484bed91a8f033d97e219fc364da6b68e1e9c84c0ca2a109167c9b6e0d79cdb"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/combined-daily-report-integration.py",
+    "sha256": "939091f97454aa2e4feb639e051c973ca55ba4046e3e2320456fd6a1ac1e558b"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/daily-process-a4-integration.py",
+    "sha256": "a2197d0f00f1a2971a5148ef5f6797a77b36183abc4034ee4bd6d53027c48038"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/daily-report-builder-integration.py",
+    "sha256": "cb80d00e7a6af4f971336c6f385d5ce4e5e28c16601f6f99cf7cbe32b5599926"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/daily-report-builder-ui.test.js",
+    "sha256": "a4adadb60ae85824a6f2ce9dc1553505d415d7b6561950f01f5716ca879a5aa6"
   },
   {
     "path": "程序/resources/app/platform/tests/daily-report-integration.py",
@@ -2152,12 +2412,20 @@
     "sha256": "a7d306331afcabc66761b009baa75ae096bbbc6f1f2d924cc56c268844bf7a59"
   },
   {
+    "path": "程序/resources/app/platform/tests/employee-judgment-analysis-integration.py",
+    "sha256": "4a8129f6123d208420bc67d5922a800ba113f02953f2ddaa71843e0e2849e94c"
+  },
+  {
     "path": "程序/resources/app/platform/tests/encrypted.test.js",
     "sha256": "6897f1376ee8b58ebfed5beccef7314eb9359d52efd03b6a9484936e568a297e"
   },
   {
     "path": "程序/resources/app/platform/tests/file-flow.test.js",
     "sha256": "c1cacaa7aad25113f734b991a699a5d72691356ff035561d34cae79b5ec9c21c"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/five-process-rates-integration.py",
+    "sha256": "9e0809c572a0b083b5000afd48d55b837f49ceeebd27b17f42ae15d03db14287"
   },
   {
     "path": "程序/resources/app/platform/tests/fixtures/openpyxl-synthetic-quality.provenance.json",
@@ -2173,7 +2441,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/guides.test.js",
-    "sha256": "a19bed38ee4ce7192bd91b8bc022e1d1720970a23d3967d71c3186fca2ffef1a"
+    "sha256": "3a341822bf2ca53a46dc60a393b8b28dd9c2cc660f04319c2fcd58d0b44099b7"
   },
   {
     "path": "程序/resources/app/platform/tests/helpers/process-lock-owner.cjs",
@@ -2184,8 +2452,16 @@
     "sha256": "83d8d709ea5988f24767ee46df15084677db554dbd81cb3f9a0511c11650fd06"
   },
   {
+    "path": "程序/resources/app/platform/tests/history-comparison-integration.py",
+    "sha256": "713175ecf84d41c492928ce3a2cbfcbf5fcb7bc259d4b0f3443a9b161b9aa806"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/history-comparison-ui.test.js",
+    "sha256": "3c8c82a0bd1792516447e538922238a524dcb4f26a1f5f2907a0a1b7f094969b"
+  },
+  {
     "path": "程序/resources/app/platform/tests/home-source-ui.test.js",
-    "sha256": "d0a48c2698abaac813bd4b7d1023285299ea7340b310c085138c4e7d6a6b3840"
+    "sha256": "28277ef898207ac80e5fbd7a69899857ecc0963d9acc7443e5f0519f70d807c9"
   },
   {
     "path": "程序/resources/app/platform/tests/home-source.test.js",
@@ -2193,7 +2469,15 @@
   },
   {
     "path": "程序/resources/app/platform/tests/home-workspaces.test.js",
-    "sha256": "5ca35c31443581ea037acafa8d1533c30dd7c6f31d5ecc5142d545a8061e7057"
+    "sha256": "e62e0a53f515f5910cfebd9dd8c80418a10600c5f5938c9be3289bcc1ad99dc7"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/import-batch-host.test.js",
+    "sha256": "e5ec3293c704ebcf8de8498173def79c75e9f374a8cfb5cd700e242cd9a24ec8"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/import-batches-integration.py",
+    "sha256": "02b9f6e28c6fbdecb316cc6eba8158503d0e089072359f5b387fce5f697bb867"
   },
   {
     "path": "程序/resources/app/platform/tests/insights.test.js",
@@ -2205,15 +2489,15 @@
   },
   {
     "path": "程序/resources/app/platform/tests/judgment-date-integration.py",
-    "sha256": "8b03482da772b5aa522211f956711b6f5aca3277a1ec05dc2b14c95270d4cfd2"
+    "sha256": "6625764299c2763c014915f3720c7fccda970452fa0435d51348e108b3afc18a"
   },
   {
     "path": "程序/resources/app/platform/tests/label-barcode.test.js",
-    "sha256": "dd7f6dec4462a9aafe61217d4d3ea5c526456ee63342c63f71a026891f6616d4"
+    "sha256": "0933e6985fdefc57a0d0ff395040cbac1dcc9dfc0e97c4ff07caadb15035fef3"
   },
   {
     "path": "程序/resources/app/platform/tests/label-data.test.js",
-    "sha256": "d16cf1a382112a00cbbe89be2bb3ce46ccb6535bc32414b5f0f28c902f02e79f"
+    "sha256": "342abbdec188b0e28f1dd7f75b247b9aadde0ef19c314274546ac7a88d773212"
   },
   {
     "path": "程序/resources/app/platform/tests/label-designer-barcode.test.js",
@@ -2229,7 +2513,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/label-layout.test.js",
-    "sha256": "6521d0f42d757ff97a2916e65602630685fb47f17a641c6c69376e3f443345b3"
+    "sha256": "c95cc9d030b216244de10d8e9608c161d1f5d05f81b5289bbad96f6a23b3ac74"
   },
   {
     "path": "程序/resources/app/platform/tests/label-memory.test.js",
@@ -2241,11 +2525,15 @@
   },
   {
     "path": "程序/resources/app/platform/tests/label-studio-data.test.js",
-    "sha256": "2ab067c8a8d849a7dcb5f9065077a0f397f2a76aea4b9b2e56e637f0cf1e3492"
+    "sha256": "d06ad54502cb1eabe50dc262e762e8915a435b0cb451d42d3a936cb4c2a5791e"
   },
   {
     "path": "程序/resources/app/platform/tests/label-template.test.js",
     "sha256": "61e75354de3dfe5f46e27ccce958d4e474823b3d1d285d421107789da5fc9a1a"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/label-transparency.test.js",
+    "sha256": "7a972934394eba8923ca86b1da5e24a91886b217ac258bcd036f81f0447aac69"
   },
   {
     "path": "程序/resources/app/platform/tests/legacy-actions.test.js",
@@ -2269,7 +2557,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/managed-workspaces.test.js",
-    "sha256": "1fcab9cf5a52751350d3e72600dd7a1ccdd2c5210ff7dfd617c9a798ed418256"
+    "sha256": "b5f98eb518c0aa4c2b40c0c908343494ff6e79faaee17949b1e59c31722e0a51"
   },
   {
     "path": "程序/resources/app/platform/tests/module-state-client.test.js",
@@ -2285,39 +2573,67 @@
   },
   {
     "path": "程序/resources/app/platform/tests/module-state.test.js",
-    "sha256": "1a59a1f174ebe6f15194e13f2fbcb894de8bd5e9dde736bb4866b26ee02cc6d5"
+    "sha256": "9cd220f8d1165ac9a1b24eca0f2507ef82e599bd6fd2feafaaf750c014c0a5dc"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/monthly-production-integration.py",
+    "sha256": "a9efda72725837d399750288907a0556be0a7e2abf21003d268aae7ca5dd4465"
   },
   {
     "path": "程序/resources/app/platform/tests/native-home-integration.py",
-    "sha256": "34f48ac8e1ef95852b43dfe8d3c48234a735e16e14ce2393d910ecf465abfd83"
+    "sha256": "eeac0253135fca1cc3f162e32ebd21e60b59289d56b69bc4e3299d5d5a0f494b"
   },
   {
     "path": "程序/resources/app/platform/tests/navigation.test.js",
-    "sha256": "38c25a72e44b66c892a89e79bb32dcf37f44fba30d048019ff2dad1cc4894412"
+    "sha256": "09a74854612c6d548a090f321fde3d9a6992b0a9b5bc8789058747028fb52421"
   },
   {
     "path": "程序/resources/app/platform/tests/ncx-extension.test.js",
     "sha256": "6bd9af7c3f30d4c0a10c0cabbf10753991219054281a34dc42537239a7aa58a7"
   },
   {
+    "path": "程序/resources/app/platform/tests/period-switch.test.js",
+    "sha256": "454dff6e78bf19acd2444959d20f0d8f3d2521cd2062ec38eb34941b1e0c5f09"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/process-daily-comparison-integration.py",
+    "sha256": "dba83aecb992e35dd0e1abb58d1cd784a05040a052b71da197638c40146b5def"
+  },
+  {
     "path": "程序/resources/app/platform/tests/process-lock.test.js",
-    "sha256": "5deebfddfd057ed6d4a08dd059a69ea990676c08e59c843e8bf55a2979e0333a"
+    "sha256": "e3bb64c83d64d722e63bd26bc63a1dcb663dbf22667a7b1699091d81cb0c05e1"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/process-rate-integration.py",
+    "sha256": "d49b91b6e3724463a4cd0803c824a108521bdcd72f485af84f346a46eac52599"
   },
   {
     "path": "程序/resources/app/platform/tests/product-grouping-integration.py",
-    "sha256": "539a2a170d0cc9838d066bd73fa9dc272d6e91c87131559aaaa4cdb7c8e11668"
+    "sha256": "043a1d48f39f462844d3d921329782038de47805102a9d92ff2bdb097d7bd41f"
   },
   {
     "path": "程序/resources/app/platform/tests/quality-service.test.js",
     "sha256": "48f18e276b7e9f675c6794de5722b2c1b283e11dbdee6ef5fc021c19f850a85c"
   },
   {
+    "path": "程序/resources/app/platform/tests/quality-ui.test.js",
+    "sha256": "ad73d8fb2485fdb5e9a77460472f7eb93cc1096bb194edf893900aef7a380039"
+  },
+  {
     "path": "程序/resources/app/platform/tests/query.test.js",
     "sha256": "4d53f32fa5a12f486c064201fc07296506f2826b9e45bd268bcb6c56d00a7e55"
   },
   {
+    "path": "程序/resources/app/platform/tests/reason-chart-options-integration.py",
+    "sha256": "f798e8cd2867689e1115735d628c651cdb2d118191d02982c02c07b7bd87f978"
+  },
+  {
     "path": "程序/resources/app/platform/tests/reason-column-report-integration.py",
-    "sha256": "df06486d2869e250cb0aef7c49b894cea2f4764d2f1fbaf032dc7ebeffc1f754"
+    "sha256": "e8851259294b8772cb943d3180e78e0b8d4f01cc38365931c6318ecb82e74a8a"
+  },
+  {
+    "path": "程序/resources/app/platform/tests/reason-rate-scope-integration.py",
+    "sha256": "bade3607b5b0fb3d1d3d0f3d7ae4d8809db71c0d1697fe9bbe07e94daa2bb376"
   },
   {
     "path": "程序/resources/app/platform/tests/recovery-snapshot.test.js",
@@ -2337,7 +2653,7 @@
   },
   {
     "path": "程序/resources/app/platform/tests/shift-calendar-integration.py",
-    "sha256": "fb0b303d9875a26c0f30ea7df0979a9bdd1d9411996c256720744bf19719bf4a"
+    "sha256": "4304e1da857b9aa1adecde688e3fe9e0b2884df06f053161af9878fea8eccf6e"
   },
   {
     "path": "程序/resources/app/platform/tests/single-instance.test.js",
@@ -2348,6 +2664,10 @@
     "sha256": "f41e6be555703a0a246368a89c6158d55861a40966adf6d152b69a12f0f33f80"
   },
   {
+    "path": "程序/resources/app/platform/tests/station-integration.py",
+    "sha256": "9e87290730e72c978e1d861a3f6c087ddd1ec6e3c73a81768cda811c022365a5"
+  },
+  {
     "path": "程序/resources/app/platform/tests/storage-diagnostics.test.js",
     "sha256": "79b97e12e9848573903cb7c80133fd33d9bc43f9908b8cf577056514363b7295"
   },
@@ -2356,24 +2676,32 @@
     "sha256": "d9774a5fa6294be316c8f206de8d35eafb11e6e70c74e28f83eae5d4a33501df"
   },
   {
+    "path": "程序/resources/app/platform/tests/summary-rectangle-integration.py",
+    "sha256": "1a8a79c5afbf6697a7300fca0fc25571c9ce8605a40874cad0eda2ad80a45f82"
+  },
+  {
     "path": "程序/resources/app/platform/tests/template-rate-integration.py",
-    "sha256": "bf1ed101dbe8e12010a2f29c8507b73592a37ed27f783f5bcb0d365008a7e1ac"
+    "sha256": "905d1d9085e0e8d2406902a435c6e25783a1c30182411a1349d7f33111bb936d"
   },
   {
     "path": "程序/resources/app/platform/tests/theme-contract.test.js",
-    "sha256": "1ee46f75de9d74bca9524c87c7f638e834cdc81d1b51a1dfcde70b4ebb866712"
+    "sha256": "685cfed6064680cffcd5832222aa136520916735c3e405909e14a0455024ff90"
   },
   {
     "path": "程序/resources/app/platform/tests/unified.test.js",
     "sha256": "e16f973fdc37c95a50dceba77961d23c07f41d7528ef9e3762d7370910a35d8c"
   },
   {
+    "path": "程序/resources/app/platform/tests/weekly-quality-report-integration.py",
+    "sha256": "6112fcd063d2d67ec213ceef36792c36c30725c6d83b256d288e54c69c978d46"
+  },
+  {
     "path": "程序/resources/app/platform/tests/workflow-visibility.test.js",
-    "sha256": "15da2fdba170c1a457f8eaa299d46e5afdd8d6fc6d54adf38856a71628e13ac9"
+    "sha256": "39baeb8a95c9197b39a2e4ef32d5fd4995feef25221a80a62564334055257f06"
   },
   {
     "path": "程序/resources/app/platform/tests/workspace-bi-ui.test.js",
-    "sha256": "b83ccf7e6ea669b4bce8a9525119f4b5ee51275fe46ee8c5dcc499589eb5ffdc"
+    "sha256": "e9d56934e55e51ebf59cb2079976d364eb2e1906c8c2a69e1a7553c3171e684e"
   },
   {
     "path": "程序/resources/app/platform/tests/workspace-source-ui.test.js",
@@ -13860,71 +14188,167 @@
     "sha256": "59d5062e2ca95d28e19fc9abf1b3107c4d38c7ddb0e2115738258fc428af5bab"
   },
   {
-    "path": "验证记录/BI接收与旧脚本路由回归.log",
-    "sha256": "aef54e9dbf7274786a7d7cc277ce4f1538fef21cde2f0cfad2d05589f56329b7"
+    "path": "验证记录/Excel集成-analysis-original-report.txt",
+    "sha256": "2dacd0a17e9d6cbde51a089403ba2f9357bd45121217d3e9fe651f33c030b77f"
   },
   {
-    "path": "验证记录/BI界面验证.txt",
-    "sha256": "dca5e6e24e773d5ade5a8fb184358be61dd245cc7c19eadeb0e7d5fb6d184b76"
+    "path": "验证记录/Excel集成-analysis-report.txt",
+    "sha256": "f41ae0a7ce3058d0fe52bc64bf8c57f3e68e20b21495d413273ca1a493b1a677"
   },
   {
-    "path": "验证记录/Excel原生核对.txt",
-    "sha256": "708a2320579fdb6ce0cf01c72cacf1b9a0a1a70a5619d4fa8996a424b26ccd26"
+    "path": "验证记录/Excel集成-analysis-studio.txt",
+    "sha256": "fe9533823a4d48f2fe8b26ed86fc8fa9bb103983d738cd84bf64e59ebe255a6f"
   },
   {
-    "path": "验证记录/全量回归-1.tap",
-    "sha256": "70c1aed527b6484c684efeb86ef54b137c12de64c11ed2c649ca15db0f13696d"
+    "path": "验证记录/Excel集成-bi-home.txt",
+    "sha256": "8e98655941382261cb41e76272540ad8e4c3dbc28ab0bef17c7d44a6263c80b7"
   },
   {
-    "path": "验证记录/全量回归-2.tap",
-    "sha256": "b483e3060f42ea0dbf4e7693799dda1a0ea4be37c5f44d49e19caa86286da652"
+    "path": "验证记录/Excel集成-combined-daily-report.txt",
+    "sha256": "e22351a59ad5f8d79c0d380ed87b3f17ed322053f20f10dd68bd1da9a260a2c9"
   },
   {
-    "path": "验证记录/回退版运行核对.tap",
-    "sha256": "9bc6c75fab563b2bd985c55da6403702dafbf76b9cfd74d06654f624175a1a9a"
+    "path": "验证记录/Excel集成-daily-process-a4.txt",
+    "sha256": "7100864d5354e5077648ca17e7067398d827e74fc76997ebbbd4a1f9a0615228"
+  },
+  {
+    "path": "验证记录/Excel集成-daily-report-builder.txt",
+    "sha256": "0814fe20784c5b4d56208cde3ef4f2b427e2ef7e72b35ce8cb77d1f226ee3c11"
+  },
+  {
+    "path": "验证记录/Excel集成-daily-report.txt",
+    "sha256": "d8929c9c41168cb4db39f79dd19d6c98486921b3103038862393d52950126fb9"
+  },
+  {
+    "path": "验证记录/Excel集成-daily-template-report.txt",
+    "sha256": "45374b5a1e191543b4bca2404a10ce797c969fb2a43cfc206642fbbf4d06e7fa"
+  },
+  {
+    "path": "验证记录/Excel集成-employee-judgment-analysis.txt",
+    "sha256": "250041c6b04320d94104f4702e9eb33f160f7df71aa2285e088b9662a571a3e6"
+  },
+  {
+    "path": "验证记录/Excel集成-five-process-rates.txt",
+    "sha256": "8ab57ce6bf39b0da101b57883e6cd1e1ca34155935e303af23174fdae1f53fd2"
+  },
+  {
+    "path": "验证记录/Excel集成-history-comparison.txt",
+    "sha256": "aabbbf921d066cbf2cd41544a26594ce3ad1a74dc403465e53414396500fc556"
+  },
+  {
+    "path": "验证记录/Excel集成-import-batches.txt",
+    "sha256": "58a9dfbf1b2269dfdc575c84ce250fa312b6f1a644ac338f856b60be2efa7fe6"
+  },
+  {
+    "path": "验证记录/Excel集成-judgment-date.txt",
+    "sha256": "02f191775157bb45b3b492fc856842c546359adc882b77679abd956eea8874f4"
+  },
+  {
+    "path": "验证记录/Excel集成-monthly-production.txt",
+    "sha256": "7bbb3813dfe4ed181ce7ddea88ef803230c850458589ab98911582fe182821f7"
+  },
+  {
+    "path": "验证记录/Excel集成-native-home.txt",
+    "sha256": "8cb3abeb34a19b5e272fe237f0c0b339f37e30a643073018042dc0ab2521bddb"
+  },
+  {
+    "path": "验证记录/Excel集成-process-daily-comparison.txt",
+    "sha256": "2b3b1048f72e03b2d8b3705a5481220400a313121a9e3219b4dcdbffafb14e4b"
+  },
+  {
+    "path": "验证记录/Excel集成-process-rate.txt",
+    "sha256": "9bf0b7cf8c1f385f473be076b14376336a5650efc33cef540852a6ceacb72e26"
+  },
+  {
+    "path": "验证记录/Excel集成-product-grouping.txt",
+    "sha256": "c4ac93e7588b11060cdccd76ca787f5d2463cdf26aecd8e22865a310e674e0ab"
+  },
+  {
+    "path": "验证记录/Excel集成-reason-chart-options.txt",
+    "sha256": "3daef2b7f5ad25f39b2836a414ce9a97f2d465dd2244766bb91e7a606fa48c22"
+  },
+  {
+    "path": "验证记录/Excel集成-reason-column-report.txt",
+    "sha256": "b96565a403de1cd6d68866a13e7240bf356185db012f26ef94d2eae0765230f5"
+  },
+  {
+    "path": "验证记录/Excel集成-reason-rate-scope.txt",
+    "sha256": "ac0e63bf8053a7abde2d35e9fce48e11334c27a0fc92e64e29bcf783c3b9c017"
+  },
+  {
+    "path": "验证记录/Excel集成-shift-calendar.txt",
+    "sha256": "17376278093d96592d1e0c8efcfe16bb901ef78252b16fcbdb299c7e42fff347"
+  },
+  {
+    "path": "验证记录/Excel集成-station.txt",
+    "sha256": "15970b06f7eadea3c1d53765bd13fc4c984dc3f032e166a39812b3c145765c54"
+  },
+  {
+    "path": "验证记录/Excel集成-summary-rectangle.txt",
+    "sha256": "82b3dd609677cf224bd080681acc5b9f8c5c42ac54acd30378401292bb2365ac"
+  },
+  {
+    "path": "验证记录/Excel集成-template-rate.txt",
+    "sha256": "cdb7d24e0835963b96a5480acdc3a091e286e23f6c9d03914fd7b00e8176fffe"
+  },
+  {
+    "path": "验证记录/Excel集成-weekly-quality-report.txt",
+    "sha256": "63e29d907044cd47aa74ce02708e9b799785fc883d7069513808136a813fa2ff"
+  },
+  {
+    "path": "验证记录/全量回归.tap",
+    "sha256": "d5acdd57ca86e2453b3fdd457022ec6954ec433f5d1c17962c5bafe1460a663f"
+  },
+  {
+    "path": "验证记录/原BI-selftest_analytics.txt",
+    "sha256": "9a6bb6f0d7b886cddfdff4bbc7a7be0da45cb7aba1ca0cb971b0137e9ebe1ebe"
+  },
+  {
+    "path": "验证记录/原BI-selftest_daily.txt",
+    "sha256": "fa2c44b1fa689c80308955dcbdc20148005c6fc6910654d5bee5823fc5225e8d"
+  },
+  {
+    "path": "验证记录/原BI-selftest_detail.txt",
+    "sha256": "030f12c752e9f641832b2b04446f8c73f2f6bc384b6b7d8492b7fb58e9cef61e"
+  },
+  {
+    "path": "验证记录/原BI-selftest_integrity.txt",
+    "sha256": "7076cedaefa35397e5b05d4c393b94b194c4c3734041e3155005223b2107e3c2"
+  },
+  {
+    "path": "验证记录/回退版运行.tap",
+    "sha256": "61c8f7758047106a00de87ae8911f3f209a42f01640abc44f63e3552e0ddc702"
+  },
+  {
+    "path": "验证记录/日期横排实测.txt",
+    "sha256": "f23866a35311765e1305fa41b9872cda5ef0439ad9c18f5bd31f4b6891306578"
+  },
+  {
+    "path": "验证记录/条码图像及Excel集成.txt",
+    "sha256": "7daa472e708907f2ae4225975595a77bc72a8a9bd89a26588f1b539f3d4861ab"
   },
   {
     "path": "验证记录/模块边界.txt",
-    "sha256": "c5e75af10d84f2baa8ed526f8ab7df14dfccf2fdc3a3a23828c2b14f0ec50393"
+    "sha256": "62aef61d0585e763cc323b9edfe336fde67377a08877c18e41c91ac1d16db31c"
   },
   {
-    "path": "验证记录/程序变更范围.json",
-    "sha256": "3267b9ad5efdb84a0900e51a1451d6c4fd0787ec222cfbedbdde002da459c12d"
+    "path": "验证记录/随包后台与托盘.tap",
+    "sha256": "d41c3000c3a185664a224975f21b89968a2edba59b4c0d00ecafcff120bce0f6"
   },
   {
-    "path": "验证记录/随包BI专项.tap",
-    "sha256": "88c984a9092537819ad6ac03267a576c16d7903be7f3ad8da999ef8cbf4923d7"
+    "path": "验证记录/随包夹具标签.tap",
+    "sha256": "2ab799d9f656af0c387f6f6bcf16067073ccc63165e84935373fca9c265aa9f1"
   },
   {
-    "path": "验证记录/随包analysis-original-report集成.log",
-    "sha256": "f96385d28ed8330f0220c8aa3e2700fd12023b7817234c5802e7a77aa387005e"
+    "path": "验证记录/随包工作区占用.tap",
+    "sha256": "5ac1bba8f2c7a398062b2d60b6c939de7c92bab8ff42ee6eb600b24599772c5e"
   },
   {
-    "path": "验证记录/随包analysis-report集成.log",
-    "sha256": "5c414b5963f4074e9626220222e42768da400fdf350368dc7b2e3c59bc73d90b"
+    "path": "验证记录/随包工作流.tap",
+    "sha256": "3f838541d675c2799cc0ab427ee70a1d056c01e30ab571b88885a8d6c26b06d4"
   },
   {
-    "path": "验证记录/随包analysis-studio集成.log",
-    "sha256": "caa2ca1bc72ca03a8be6137aa697459adadd16d58ee2a8e9cd475b47854c98fc"
-  },
-  {
-    "path": "验证记录/随包daily-report集成.log",
-    "sha256": "b67edf2d810596725fd8ddcc7d8f66a4875c4b8757f68450dc28bc26dac64ea3"
-  },
-  {
-    "path": "验证记录/随包daily-template-report集成.log",
-    "sha256": "234cf065e57660eb5465eae4594ba8299f643fcc44369e8ff0506f28fb7a88b7"
-  },
-  {
-    "path": "验证记录/随包judgment-date集成.log",
-    "sha256": "00472b95ae4a475c1a461544b0d9e7455c4803c71f25778a3c49a5cfdcd3fc0b"
-  },
-  {
-    "path": "验证记录/随包reason-column-report集成.log",
-    "sha256": "db649c7c7e2fc0877a8a173539aeaf2b89ca28e8649707e87ab98a8671b5a197"
-  },
-  {
-    "path": "验证记录/随包template-rate集成.log",
-    "sha256": "e36058b6d0808f9095009cfe0d397243dadc17df32524424ad0a5af94d217d75"
+    "path": "验证记录/随包离线依赖.txt",
+    "sha256": "67d5f77752cc98fff24a6c5464d521849eda9564f2a57bbfc1092483a78b6d0d"
   }
 ]

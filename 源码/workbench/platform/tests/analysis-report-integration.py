@@ -15,7 +15,7 @@ class ReportTests(unittest.TestCase):
         self.source,self.production,self.query=self.f.fixture()
         self.config={'version':1,'sources':[self.source,self.production],'activeSource':'defects','productionSource':'production','tab':'day','views':{},'report':{'title':'{日期}{工序}失效人员','singlePage':True,'margin':8,'gap':4,'titleSize':24,'charts':[{'id':'chart1','sourceId':'defects','productionId':'production','period':'day','query':self.query,'title':'{日期}{不良项}{维度}','type':'bar','dimension':'employee','metric':'quantity','defect':''}]}}
         self.snapshot=service.handle(self.db,{'action':'reportData','config':self.config})
-        node=os.environ.get('PLATFORM_NODE',r'C:\Users\yulinf\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe')
+        node=os.environ.get('PLATFORM_NODE','node')
         script="const fs=require('node:fs'),a=require('./domain/a4-report');const x=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(JSON.stringify(a.compose(x.charts,x.settings,{title:x.title,subtitle:'合成数据验证'})));"
         run=subprocess.run([node,'-e',script],input=json.dumps({'charts':self.snapshot['charts'],'settings':self.config['report'],'title':self.snapshot['title']},ensure_ascii=False),encoding='utf-8',capture_output=True,cwd=Path(__file__).parents[1],check=True)
         self.plan=json.loads(run.stdout)

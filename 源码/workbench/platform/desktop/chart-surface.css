@@ -7,6 +7,7 @@
   --cs-line-1: #9b5219;
   --cs-line-2: #236a54;
   --cs-line-3: #7548aa;
+  --cs-response: var(--motion-control, 140ms) var(--motion-ease, ease-out);
 }
 :root[data-theme='graphite'],
 :root[data-fusion-theme='graphite'] {
@@ -129,15 +130,120 @@
 :root .chart-surface .cs-line[data-series='3'] {
   stroke-dasharray: 7 4;
 }
+:root .chart-surface .cs-gap-bridge {
+  stroke: var(--cs-muted);
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
 :root .chart-surface .cs-point {
   fill: var(--cs-surface);
   stroke: var(--series-color);
   stroke-width: 2.5;
   cursor: pointer;
+  transition: r var(--cs-response), fill var(--cs-response),
+    stroke var(--cs-response), filter var(--cs-response);
 }
 :root .chart-surface .cs-point:focus-visible {
   outline: 2px solid var(--series-color);
   outline-offset: 3px;
+}
+.cs-mark-readout {
+  box-sizing: border-box;
+  margin: 0 0 7px;
+  min-block-size: 28px;
+  border-inline-start: 2px solid var(--accent, var(--cs-line-0));
+  padding: 4px 8px;
+  background: var(--surface-2, var(--cs-surface));
+  color: var(--text, var(--cs-ink));
+  font: 12px/1.5 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  overflow-wrap: anywhere;
+}
+.cs-fitted > .cs-mark-readout {
+  /* Wrapped hover text must not resize the plot under the pointer. */
+  block-size: 44px;
+  flex: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+[data-chart-mark] { cursor: pointer; }
+.cs-inspect-mark {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: all;
+  transition: fill var(--cs-response), stroke var(--cs-response), filter var(--cs-response);
+}
+.cs-inspect-mark:is([data-chart-hovered], :focus-visible) {
+  fill: color-mix(in srgb, var(--accent, var(--cs-line-0)) 20%, transparent);
+  stroke: var(--accent, var(--cs-line-0));
+  filter: drop-shadow(0 0 3px var(--accent, var(--cs-line-0)));
+}
+.cs-inspect-mark[data-chart-selected] {
+  stroke: var(--text, var(--cs-ink));
+  stroke-dasharray: 4 2;
+}
+:root .chart-surface .cs-point:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+  r: 6.5px;
+  fill: var(--series-color);
+  stroke: var(--cs-surface);
+  filter: drop-shadow(0 0 3px var(--series-color));
+}
+:root .chart-surface .cs-point[data-chart-selected] {
+  outline: 2px solid var(--cs-ink);
+  outline-offset: 3px;
+}
+.home-graphic-scroll svg [data-chart-mark]:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+  stroke: var(--text, var(--cs-ink));
+  stroke-width: 2px;
+  filter: drop-shadow(0 0 3px var(--accent, var(--cs-line-0)));
+}
+.home-graphic-scroll svg [data-chart-mark] {
+  transition: stroke var(--cs-response), stroke-width var(--cs-response), filter var(--cs-response);
+}
+.home-graphic-scroll svg [data-chart-selected] { stroke-dasharray: 4 2; }
+.home-graphic-scroll .home-value { pointer-events: none; }
+.home-rank-item:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+  background: var(--accent-soft, #0969c825);
+  outline: 2px solid var(--accent, var(--cs-line-0));
+  outline-offset: -1px;
+}
+.home-rank-item[data-chart-selected] { outline-color: var(--text, var(--cs-ink)); }
+:is(.home-rank-item, .lab-rank-row)[data-chart-mark] {
+  transition: background-color var(--cs-response), box-shadow var(--cs-response),
+    outline-color var(--cs-response);
+}
+.lab-rank-row:is([data-chart-hovered], :focus-visible, [data-chart-selected]) .lab-rank-fill {
+  background-color: color-mix(in srgb, var(--cs-line-0) 82%, var(--cs-ink));
+}
+.lab-rank-fill { transition: background-color var(--cs-response); }
+.lab-employee-point:is([data-chart-hovered], :focus-visible, [data-chart-selected]) .lab-employee-dot {
+  r: 6px;
+  fill: var(--accent, var(--cs-line-0));
+  filter: drop-shadow(0 0 3px var(--accent, var(--cs-line-0)));
+}
+.lab-employee-dot {
+  transition: r var(--cs-response), fill var(--cs-response), filter var(--cs-response);
+}
+.lab-employee-point[data-chart-selected] .lab-employee-point-hit {
+  stroke: var(--text, var(--cs-ink));
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 2;
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  :root .chart-surface .cs-point,
+  .cs-inspect-mark,
+  .home-graphic-scroll svg [data-chart-mark],
+  :is(.home-rank-item, .lab-rank-row)[data-chart-mark],
+  .lab-rank-fill,
+  .lab-employee-dot { transition: none; }
+}
+@media (forced-colors: active) {
+  [data-chart-mark]:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+    outline: 2px solid Highlight;
+  }
+  .cs-inspect-mark:is([data-chart-hovered], [data-chart-selected]) { stroke: Highlight; }
 }
 :root .chart-surface .cs-value {
   fill: var(--cs-ink);

@@ -151,6 +151,11 @@ test('the actual studio imports independent rows, exports those same rows and re
       context,
     );
   const studio = context.window.createLabelStudio({ api, unlocked: () => true });
+  const htmlFor = (id) => html.indexOf('id="' + id + '"');
+  const batchView = htmlFor('labelBatchView');
+  assert(htmlFor('labelFitWidth') < batchView);
+  assert(htmlFor('labelImportReview') > batchView);
+  assert(html.indexOf('data-label-export="xlsx"') > batchView);
   await $('labelPickWorkbook').onclick();
   $('labelImportUse').onclick();
   assert.equal(exported.disabled, false);
@@ -173,8 +178,16 @@ test('the actual studio imports independent rows, exports those same rows and re
   studio.clear();
   assert.equal($('labelFitApply').disabled, true);
   assert.equal($('labelDataBody').children.length, 1);
+  assert.equal($('labelCanvas').hidden, true);
+  assert.equal($('labelPageCount').textContent, '尚无预览');
+  assert.equal($('labelPrevious').disabled, true);
+  assert.equal($('labelNext').disabled, true);
+  assert.equal($('labelSingle').disabled, true);
+  assert.equal(exported.disabled, true);
   memoryOptions.apply(captured);
   $('labelUpdate').onclick();
   assert.equal(designerOptions.getSource().plan.positions[1].record.spec, 'B-2');
   assert.equal(designerOptions.getSource().plan.positions[1].record.name, '');
+  assert.equal($('labelCanvas').hidden, false);
+  assert.equal($('labelSingle').disabled, false);
 });

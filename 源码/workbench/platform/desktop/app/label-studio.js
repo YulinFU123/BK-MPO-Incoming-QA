@@ -167,8 +167,16 @@ window.createLabelStudio = ({ api, unlocked }) => {
     }
   }
   function draw() {
-    $('labelCanvas').replaceChildren();
-    if (!plan) return;
+    const canvas = $('labelCanvas');
+    canvas.replaceChildren();
+    canvas.hidden = !plan;
+    $('labelSingle').disabled = !plan;
+    if (!plan) {
+      page = 0;
+      $('labelPageCount').textContent = '尚无预览';
+      $('labelPrevious').disabled = $('labelNext').disabled = true;
+      return;
+    }
     page = Math.max(0, Math.min(page, plan.pages - 1));
     const holder = document.createElement('div');
     holder.className = 'label-paper';
@@ -195,7 +203,7 @@ window.createLabelStudio = ({ api, unlocked }) => {
       svg.setAttribute('aria-label', `单张放大预览：${p.record.code}`);
       holder.classList.add('single');
     }
-    $('labelCanvas').append(holder);
+    canvas.append(holder);
     $('labelPageCount').textContent = `第${page + 1} / ${plan.pages}页`;
     $('labelPrevious').disabled = page === 0;
     $('labelNext').disabled = page === plan.pages - 1;
@@ -221,8 +229,8 @@ window.createLabelStudio = ({ api, unlocked }) => {
       if (!items.length) {
         plan = null;
         $('labelSummary').textContent = '填写或导入编号后查看排版。';
-        $('labelCanvas').replaceChildren();
-        message('当前只设计单张；切换“批量排版”载入编号后，即可按同一模板生成整批。');
+        draw();
+        message('');
         designer?.refresh();
         lockButtons();
         return;
@@ -233,15 +241,12 @@ window.createLabelStudio = ({ api, unlocked }) => {
       if (c.qrMode === 'auto' && c.composition === 'auto') $('labelQrSize').value = plan.qrSize;
       $('labelSummary').textContent =
         `${plan.positions.length}张　${c.width}×${c.height}mm　二维码${plan.qrSize}mm　${plan.paper.width}×${plan.paper.height}mm纸张　${plan.columns}列×${plan.rows}排／页`;
-      message(
-        [...plan.warnings, ...surface.warnings(plan)].join(' ') ||
-          '预览已实时更新；导出与打印使用相同坐标。',
-      );
+      message([...plan.warnings, ...surface.warnings(plan)].join(' '));
       draw();
     } catch (error) {
       plan = null;
       $('labelSummary').textContent = '排版未完成';
-      $('labelCanvas').replaceChildren();
+      draw();
       message(error.message, true);
     }
     designer?.refresh();
@@ -266,7 +271,7 @@ window.createLabelStudio = ({ api, unlocked }) => {
     creators = new Map();
     dataUI?.clear();
     fitUI?.restore(null, model.preset('fixture'));
-    $('labelFitStatus').textContent = '保留现有显示项；无编号时使用设计示例，不加入批量数据。';
+    $('labelFitStatus').textContent = '先预览尺寸，再应用适配。';
     memory.clear();
     extras.template = null;
     extras.composition = 'auto';
@@ -279,7 +284,7 @@ window.createLabelStudio = ({ api, unlocked }) => {
     $('labelStart').value = 1;
     $('labelEnd').value = 19;
     $('labelDigits').value = 3;
-    $('labelCanvas').replaceChildren();
+    draw();
     $('labelImportReview').hidden = true;
     $('labelImportSheets').replaceChildren();
     $('labelImportNotice').textContent = '';
@@ -313,6 +318,7 @@ window.createLabelStudio = ({ api, unlocked }) => {
       $('labelImportReview').hidden = false;
       designer?.view('batch');
       showImport();
+      $('labelImportSheets').focus?.();
     } catch (error) {
       message(error.message, true);
     } finally {
@@ -441,6 +447,7 @@ window.createLabelStudio = ({ api, unlocked }) => {
   $('labelImportCancel').onclick = () => {
     $('labelImportReview').hidden = true;
     imported = null;
+    $('labelPickWorkbook').focus?.();
   };
   $('labelImportUse').onclick = () => {
     const sheet = imported?.sheets.find((s) => s.name === $('labelImportSheets').value);
@@ -452,6 +459,7 @@ window.createLabelStudio = ({ api, unlocked }) => {
     page = 0;
     update();
     memory.changed();
+    $('labelInputMode').focus?.();
   };
   document.querySelectorAll('[data-label-preset]').forEach(
     (button) =>

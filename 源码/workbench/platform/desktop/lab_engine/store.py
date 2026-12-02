@@ -3,6 +3,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from collections import Counter, OrderedDict
 import hashlib, json, os, sqlite3
+from stat import S_ISREG
 from uuid import uuid4
 from . import tabular
 _rows_cache=OrderedDict()
@@ -39,9 +40,11 @@ def mapping_hash(source):
         from . import shift_calendar
         value['calendar']=shift_calendar.validate(source['calendar'])
     if source.get('kind') == 'production':
-        from .production_binding import active, normalize
+        from .production_binding import active, normalize, monthly_target
         if active(source.get('productionBinding')):
             value['productionBinding'] = normalize(source.get('productionBinding'))
+        if monthly_target(source):
+            value['monthlyActualInputPolicy'] = 1
     return digest(value)
 def connect(root):
     root=Path(root)
@@ -63,63 +66,222 @@ def connect(root):
     CREATE INDEX IF NOT EXISTS files_source ON files(source_id,active,path);
     CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY,file_id INTEGER NOT NULL REFERENCES files(id),source_id TEXT NOT NULL,row_no INTEGER NOT NULL,business_date TEXT NOT NULL,quantity REAL NOT NULL,canonical_json TEXT NOT NULL,values_json TEXT NOT NULL,signature TEXT NOT NULL,occurrence INTEGER NOT NULL,active INTEGER NOT NULL DEFAULT 1);
     CREATE INDEX IF NOT EXISTS record_dates ON records(source_id,business_date,active);
+    CREATE INDEX IF NOT EXISTS record_file ON records(file_id);
     CREATE INDEX IF NOT EXISTS record_signature ON records(source_id,signature,occurrence);
     PRAGMA user_version=1;''')
     ensure_import_history_schema(db)
     db.commit(); return db
 def revision(db): return db.execute("SELECT value FROM meta WHERE key='revision'").fetchone()[0]
 
-def file_access_message(name):
+def file_access_message(name, error=None, *, production=False):
+    if production:
+        filename = Path(name).name
+        winerror = getattr(error, 'winerror', None)
+        if winerror in (32, 33):
+            return f'「{filename}」暂被独占，请等文件关闭后重试。'
+        if winerror in (5, 65):
+            return f'当前 Windows 账号没有读取「{filename}」的权限。请让文件所有者确认共享读取权限。'
+        return (f'无法只读打开「{filename}」。请核对共享盘连接、OneDrive 同步和账号权限。'
+                '若文件被独占，请等文件关闭后重试。')
     return (
         f'无法读取「{Path(name).name}」。如果文件在 Excel 中打开，请关闭后重试。'
         'OneDrive 文件请先选「始终保留在此设备上」，等同步完成。'
-        '如果仍无法读取，请用有读取权限的本地文件夹或联系管理员。'
+        '若仍无法读取，请核对共享权限或联系文件所有者。'
     )
+
+
+def production_file(source):
+    if source.get('kind') != 'production':
+        raise ValueError('单个 Excel 文件仅用于产量数据源。')
+    value = source.get('filePath')
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError('请选择一份 Excel 产量文件。')
+    value = value.strip()
+    if '://' in value:
+        raise ValueError('请使用可在资源管理器打开的 Excel 文件路径。若公司仅允许在线查看，请向文件所有者申请获准的产量来源。')
+    path = Path(value)
+    if (not path.is_absolute() or value.replace('/', '\\').startswith(('\\\\?\\', '\\\\.\\'))
+            or path.suffix.lower() != '.xlsx' or path.name.startswith('~$')
+            or ':' in str(path.relative_to(path.anchor)) or '\0' in value):
+        raise ValueError('请选择本机或 Windows 共享盘上的 .xlsx 文件。')
+    return path
+
+
+def production_read_error(name, error):
+    if isinstance(error, FileNotFoundError):
+        return f'找不到「{Path(name).name}」。请核对路径、共享盘连接或 OneDrive 同步状态。'
+    if isinstance(error, PermissionError):
+        return file_access_message(name, error, production=True)
+    return f'无法读取「{Path(name).name}」。请在资源管理器确认共享文件可用，然后重试。'
+
+
+def production_file_stat(path):
+    try:
+        info = path.stat()
+        if path.is_symlink() or not S_ISREG(info.st_mode):
+            raise ValueError('请选择实际的 Excel 文件。')
+    except OSError as error:
+        raise ValueError(production_read_error(path, error)) from error
+    if info.st_size > 50 * 1024 * 1024:
+        raise ValueError('仅支持不超过50MB的XLSX文件。')
+    return info
+
 
 def folder(source):
     path=Path(source['folder']).expanduser().resolve(strict=True)
     if not path.is_dir() or path==Path(path.anchor): raise ValueError('请选择具体文件夹，不扫描磁盘根目录。')
     return path
 def file_path(source,name):
+    if 'filePath' in source:
+        path = production_file(source)
+        if name != path.name:
+            raise ValueError('请使用已绑定的产量文件。')
+        production_file_stat(path)
+        return path
     base=folder(source)
     if not isinstance(name,str) or Path(name).name!=name or name.startswith('~$'): raise ValueError('文件名无效。')
     path=base/name
     if path.is_symlink() or not path.is_file() or path.resolve().parent!=base: raise ValueError('仅支持所选目录内的普通文件，不跟随链接。')
     if path.suffix.lower() not in ['.xlsx','.csv'] or path.stat().st_size>50*1024*1024: raise ValueError('仅支持不超过50MB的XLSX/CSV。')
     return path
+def is_pasted_production(source):
+    return (source.get('kind') == 'production' and not source.get('folder')
+            and 'filePath' not in source and source.get('sheet') == '粘贴产量')
+
+
 def scan(db,source):
-    base=folder(source); output=[]
+    if is_pasted_production(source):
+        return {'files': [], 'revision': revision(db), 'count': 0}
     expected_mapping = mapping_hash(source)
-    for path in sorted(base.iterdir(),key=lambda p:p.name.casefold()):
-        if path.suffix.lower() not in ['.xlsx','.csv'] or path.name.startswith('~$') or not path.is_file() or path.is_symlink(): continue
-        if len(output)>=500: raise ValueError('目录超过500个数据文件，请按业务分目录。')
-        stat=path.stat()
-        prior=db.execute('SELECT size,mtime,map_hash FROM files WHERE source_id=? AND path=? AND active=1 ORDER BY id DESC LIMIT 1',(source['id'],path.name)).fetchone()
-        status='未变化' if prior and prior['map_hash']==expected_mapping and prior['size']==stat.st_size and prior['mtime']==stat.st_mtime else '待核对'
-        output.append({'name':path.name,'size':stat.st_size,'modified':stat.st_mtime,'status':status})
+    if 'filePath' in source:
+        path = production_file(source)
+        output = [scanned_file(db, source, path.name, production_file_stat(path), expected_mapping)]
+    else:
+        output = []
+        for path in sorted(folder(source).iterdir(), key=lambda item: item.name.casefold()):
+            if (path.suffix.lower() not in {'.xlsx', '.csv'} or path.name.startswith('~$')
+                    or not path.is_file() or path.is_symlink()):
+                continue
+            if len(output) >= 500:
+                raise ValueError('目录超过500个数据文件，请按业务分目录。')
+            output.append(scanned_file(db, source, path.name, path.stat(), expected_mapping))
     return {'files':output,'revision':revision(db),'count':len(output)}
-def import_files(db,source,names=None):
+
+
+def scanned_file(db, source, name, info, expected_mapping):
+    prior = db.execute(
+        'SELECT size,mtime,map_hash FROM files WHERE source_id=? AND path=? AND active=1 ORDER BY id DESC LIMIT 1',
+        (source['id'], name),
+    ).fetchone()
+    unchanged = (prior and prior['map_hash'] == expected_mapping and prior['size'] == info.st_size
+                 and prior['mtime'] == info.st_mtime)
+    return {'name': name, 'size': info.st_size, 'modified': info.st_mtime,
+            'status': '未变化' if unchanged else '待核对'}
+
+
+def duplicate_file_result(db, source, name, file_hash, map_hash, *, pasted=False):
+    has_date_column = bool(source['mapping'].get('date'))
+    uses_filename = source.get('dateFromFilename') and (source['kind'] == 'production' or not has_date_column)
+    filename_day = tabular.filename_date(name) if uses_filename else None
+    identity = digest([file_hash, filename_day])
+    sql = '''SELECT f.path,f.fingerprint,f.active,b.withdrawn
+             FROM files f LEFT JOIN import_batches b ON b.file_id=f.id
+             WHERE f.source_id=? AND f.map_hash=? AND (f.active=1 OR b.withdrawn=1)'''
+    args = (source['id'], map_hash)
+    single_file = 'filePath' in source or pasted
+    order = 'f.id DESC' if single_file else 'f.active DESC,f.id DESC'
+    existing = db.execute(sql + ' AND f.fingerprint=? ORDER BY ' + order + ' LIMIT 1',
+                          (*args, identity)).fetchone()
+    if single_file and existing and existing['active']:
+        latest = db.execute(sql + ' AND f.path=? AND f.active=1 ORDER BY f.id DESC LIMIT 1',
+                            (*args, name)).fetchone()
+        # A shared workbook can be restored to older bytes. Skip only if
+        # there is no newer, different active revision at that file name.
+        if latest and latest['fingerprint'] != identity:
+            existing = None
+    if source.get('dateFromFilename') and not uses_filename and not (existing and existing['active']):
+        # Some old batches included the filename's date even when the mapped
+        # column supplied the effective dates. Their fingerprints still match.
+        for row in db.execute(sql + ' ORDER BY f.active DESC,f.id DESC', args):
+            try:
+                old_day = tabular.filename_date(row['path'])
+            except ValueError:
+                continue
+            if row['fingerprint'] == digest([file_hash, old_day]) and (not existing or row['active']):
+                existing = row
+                break
+    if not existing:
+        return identity, None
+    if existing['active']:
+        return identity, {'name': name, 'status': '跳过重复文件', 'rows': 0,
+                          'warning': f'文件内容与已导入的「{existing["path"]}」相同，未再次登记。'}
+    return identity, {'name': name, 'status': '已撤销批次', 'rows': 0,
+                      'warning': '如需重新使用此文件，请在导入历史中恢复此批次。'}
+
+
+def occurrence_rows(source, where, args):
+    """Keep exact-row identities without changing the stored signature format.
+
+    The earlier fallback signature replaced the date column with the
+    effective business date. Include its original value and recount the
+    occurrences within each file so distinct same-day times remain distinct.
+    """
+    date_column = source.get('mapping', {}).get('date')
+    exact_rows = source.get('kind') == 'defects' and not source.get('uniqueColumns') and date_column
+    source_date = "TRIM(CAST(json_extract(r.values_json, ?) AS TEXT))" if exact_rows else "NULL"
+    batch_occurrence = '''ROW_NUMBER() OVER(PARTITION BY file_id,signature,source_date
+                         ORDER BY occurrence,id)''' if exact_rows else 'occurrence'
+    ctes = f'''matched_records AS (
+                   SELECT r.*,f.path AS filename,{source_date} AS source_date
+                   FROM records r JOIN files f ON f.id=r.file_id WHERE {where}
+               ), matched_occurrences AS (
+                   SELECT *,{batch_occurrence} AS batch_occurrence FROM matched_records
+               )'''
+    return ctes, ([f'$."{date_column}"', *args] if exact_rows else args)
+
+
+def overlapping_import_rows(db, source, file_id):
+    ctes, args = occurrence_rows(
+        source,
+        '''r.source_id=? AND r.active=1 AND f.active=1
+           AND r.signature IN (SELECT signature FROM records WHERE file_id=?)''',
+        [source['id'], file_id],
+    )
+    return db.execute(f'''WITH {ctes}, overlapping AS (
+        SELECT signature,source_date,batch_occurrence
+        FROM matched_occurrences GROUP BY signature,source_date,batch_occurrence
+        HAVING count(*)>1 AND max(file_id)=?
+    ) SELECT count(*) FROM overlapping''', (*args, file_id)).fetchone()[0]
+
+
+def import_files(db,source,names=None,*,paste_revision=None):
     if not source.get('confirmed'): raise ValueError('请先识别并确认表头映射。')
-    listing=scan(db,source)['files']; allowed={r['name'] for r in listing}
-    if names is not None and (not isinstance(names,list) or any(n not in allowed for n in names)): raise ValueError('导入文件不在已扫描目录中。')
-    names=list(allowed) if names is None else names
-    names.sort()
+    if 'filePath' in source:
+        allowed = {production_file(source).name}
+        wrong_selection = '请使用已绑定的产量文件。'
+    else:
+        allowed = {item['name'] for item in scan(db, source)['files']}
+        wrong_selection = '导入文件不在已扫描目录中。'
+    if names is not None and (not isinstance(names, list)
+                              or any(not isinstance(name, str) or name not in allowed for name in names)):
+        raise ValueError(wrong_selection)
+    names=sorted(allowed if names is None else set(names))
     mhash=mapping_hash(source); results=[]; total=0
     old=db.execute('SELECT map_hash FROM sources WHERE id=?',(source['id'],)).fetchone()
     rebuilding=bool(old and old['map_hash']!=mhash)
+    single_file = 'filePath' in source
+    changing = ('共享 Excel 正在更新，请等保存或同步完成后重试。' if single_file else
+                '文件仍在变化，请等待下载完成')
     for name in names:
         try:
             path=file_path(source,name); before=path.stat()
             if not before.st_size: raise ValueError('文件还未写入完成')
             with path.open('rb') as stream: fingerprint=hashlib.file_digest(stream,'sha256').hexdigest()
-            identity=digest([fingerprint,tabular.filename_date(name) if source.get('dateFromFilename') else None])
-            if db.execute('SELECT id FROM files WHERE source_id=? AND fingerprint=? AND map_hash=? AND active=1',(source['id'],identity,mhash)).fetchone():
-                results.append({'name':name,'status':'跳过重复文件','rows':0}); continue
-            if db.execute('''SELECT f.id FROM files f JOIN import_batches b ON b.file_id=f.id
-                             WHERE f.source_id=? AND f.fingerprint=? AND f.map_hash=? AND b.withdrawn=1''',
-                          (source['id'],identity,mhash)).fetchone():
-                results.append({'name':name,'status':'已撤销批次','rows':0,
-                                'warning':'如需重新使用此文件，请在导入历史中恢复此批次。'})
+            after=path.stat()
+            if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns): raise ValueError(changing)
+            identity, duplicate = duplicate_file_result(db, source, name, fingerprint, mhash, pasted=paste_revision is not None)
+            if duplicate:
+                results.append(duplicate)
                 continue
             data,info,dates=tabular.read_records(path,source)
             selected_ids = {column['id'] for column in source['columns']}
@@ -127,7 +289,7 @@ def import_files(db,source,names=None):
             if len(selected_columns) != len(selected_ids):
                 raise ValueError('有已选列不在此文件中，请重新识别表头。')
             after=path.stat()
-            if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns): raise ValueError('文件仍在变化，请等待下载完成')
+            if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns): raise ValueError(changing)
             if len(data)>200000: raise ValueError('文件超过20万行')
             counts=Counter(); prepared=[]
             for row in data:
@@ -144,6 +306,15 @@ def import_files(db,source,names=None):
                 if (source.get('uniqueColumns') or source['kind']=='production') and counts[sign]>1: raise ValueError('唯一字段重复；产量默认每日期/工序/班次一行，明细表请补选产品等唯一字段；文件未部分导入')
                 prepared.append((row,canon,sign,counts[sign]))
             with db:
+                db.execute("UPDATE meta SET value=value WHERE key='revision'")
+                if paste_revision is not None and paste_revision != revision(db):
+                    raise ValueError('产量数据已变化，请重新预览后导入。')
+                # Recheck after acquiring the write lock. A concurrent
+                # import may have recorded the file while we read its cells.
+                identity, duplicate = duplicate_file_result(db, source, name, fingerprint, mhash, pasted=paste_revision is not None)
+                if duplicate:
+                    results.append(duplicate)
+                    continue
                 register_import_history(db, source['id'])
                 current=db.execute('SELECT map_hash FROM sources WHERE id=?',(source['id'],)).fetchone()
                 if current and current['map_hash']!=mhash:
@@ -171,11 +342,17 @@ def import_files(db,source,names=None):
                 db.execute('''INSERT INTO import_record_baseline(record_id,active)
                               SELECT id,1 FROM records WHERE file_id=?''', (fid,))
                 refresh_import_masks(db, source['id'])
+                overlap = overlapping_import_rows(db, source, fid)
                 db.execute("UPDATE meta SET value=value+1 WHERE key='revision'")
             total+=len(data)
             unassigned=sum(bool(row.get('shiftNote')) for row in data)
             blank_defects=sum(not row['defect'] for row in data) if source['kind']=='defects' else 0
             warnings=[]
+            uses_unique_key = source['kind'] == 'production' or bool(source.get('uniqueColumns'))
+            if overlap:
+                warnings.append(
+                    f'有 {overlap} 行与已生效批次的业务键相同，按最新批次取值，分析只计算一次。' if uses_unique_key
+                    else f'有 {overlap} 行与已生效批次的记录重复，分析只计算一次。')
             skipped_undated = info.get('skippedUndatedDecisions', 0)
             if skipped_undated:
                 warnings.append(f'{skipped_undated} 条判定时间为空，未纳入日期分析；原文件保留，未使用报告时间或文件名代替。')
@@ -196,15 +373,24 @@ def import_files(db,source,names=None):
                 if count:
                     warnings.append(f'{label}的空白判定原因 {count} 条。')
             results.append({'name':name,'status':'已导入','rows':len(data),'dates':dates,
+                            **({('matchingKeyRows' if uses_unique_key else 'duplicateRows'): overlap} if overlap else {}),
                             **({'skippedUndatedDecisions':skipped_undated} if skipped_undated else {}),
                             **({'unassignedRows':unassigned} if unassigned else {}),
                             **({'blankDefectRows':blank_defects} if blank_defects else {}),
                             **({'warning':' '.join(warnings)} if warnings else {})})
-        except PermissionError:
-            results.append({'name':name,'status':'未导入','error':file_access_message(name),'rows':0})
+        except OSError as error:
+            if single_file:
+                message = production_read_error(name, error)
+            else:
+                message = file_access_message(name) if isinstance(error, PermissionError) else str(error)
+            results.append({'name':name,'status':'未导入','error':message,'rows':0})
         except Exception as error:
             results.append({'name':name,'status':'未导入','error':str(error),'rows':0})
-    return {'files':results,'importedRows':total,'revision':revision(db),'rebuilding':rebuilding,'errors':sum('error' in r for r in results)}
+    return {'files':results,'importedRows':total,'revision':revision(db),'rebuilding':rebuilding,
+            'errors':sum('error' in r for r in results),
+            'duplicateFiles':sum(r['status'] == '跳过重复文件' for r in results),
+            'duplicateRows':sum(r.get('duplicateRows', 0) for r in results),
+            'matchingKeyRows':sum(r.get('matchingKeyRows', 0) for r in results)}
 
 
 def register_import_history(db, source_id):
@@ -243,17 +429,17 @@ def import_history(db, source, offset=0):
     expected = mapping_hash(source)
     registered = db.execute('SELECT map_hash FROM sources WHERE id=?', (source['id'],)).fetchone()
     total = db.execute('SELECT count(*) FROM files WHERE source_id=?', (source['id'],)).fetchone()[0]
-    rows = db.execute('''WITH ranked AS (
-                        SELECT r.file_id,ROW_NUMBER() OVER(
-                            PARTITION BY r.signature,r.occurrence ORDER BY r.file_id DESC,r.id DESC) AS rank
-                        FROM records r JOIN files f ON f.id=r.file_id
-                        WHERE r.source_id=? AND r.active=1 AND f.active=1),
+    ctes, args = occurrence_rows(source, 'r.source_id=? AND r.active=1 AND f.active=1', [source['id']])
+    rows = db.execute(f'''WITH {ctes}, ranked AS (
+                        SELECT file_id,ROW_NUMBER() OVER(
+                            PARTITION BY signature,source_date,batch_occurrence ORDER BY file_id DESC,id DESC) AS rank
+                        FROM matched_occurrences),
                         visible AS (SELECT file_id,count(*) AS row_count FROM ranked WHERE rank=1 GROUP BY file_id)
                         SELECT f.*,b.batch_key,b.withdrawn,b.legacy,COALESCE(v.row_count,0) AS visible_rows
                         FROM files f JOIN import_batches b ON b.file_id=f.id
                         LEFT JOIN visible v ON v.file_id=f.id
                         WHERE f.source_id=? ORDER BY f.id DESC LIMIT 50 OFFSET ?''',
-                      (source['id'], source['id'], offset)).fetchall()
+                      (*args, source['id'], offset)).fetchall()
     batches = []
     for row in rows:
         compatible = bool(registered and registered['map_hash'] == expected == row['map_hash'])
@@ -315,7 +501,10 @@ def load_rows(db,source,start=None,end=None):
     where='r.source_id=? AND r.active=1 AND f.active=1'; args=[source['id']]
     if start: where+=' AND r.business_date>=?'; args.append(start)
     if end: where+=' AND r.business_date<=?'; args.append(end)
-    query=f'''SELECT * FROM (SELECT r.*,f.path AS filename,ROW_NUMBER() OVER(PARTITION BY r.signature,r.occurrence ORDER BY r.file_id DESC,r.id DESC) AS rank FROM records r JOIN files f ON r.file_id=f.id WHERE {where}) WHERE rank=1'''
+    ctes,args=occurrence_rows(source,where,args)
+    query=f'''WITH {ctes} SELECT * FROM (SELECT *,ROW_NUMBER() OVER(
+        PARTITION BY signature,source_date,batch_occurrence ORDER BY file_id DESC,id DESC) AS rank
+        FROM matched_occurrences) WHERE rank=1'''
     output=[]
     for row in db.execute(query,args):
         if len(output)>=500000: raise ValueError('当前分析超过50万行，请缩小日期范围。')

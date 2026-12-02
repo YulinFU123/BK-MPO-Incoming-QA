@@ -114,7 +114,8 @@ test('native worker imports Chinese-path CSV, matches production, exports a real
   assert.equal(home.unitLabel, '件');
   assert.equal(home.rows[0].employee, '张三');
   assert.equal(home.rows[0].reporter, '李四');
-  assert.equal(home.rate, null, 'homepage does not infer a rate without matched production');
+  assert.equal(home.rate.value, result.rate.value);
+  assert.equal(home.rate.denominator, result.production);
   const reporterColumn = data.sources[0].mapping.reporter;
   columns = { sources: { bi: { process: reporterColumn } } };
   const reassigned = await host.home({
@@ -126,6 +127,7 @@ test('native worker imports Chinese-path CSV, matches production, exports a real
   assert.equal(reassigned.rows[0].process, '李四');
   assert.equal(reassigned.quantity, home.quantity);
   assert.equal(reassigned.rows[0].reporter, '李四');
+  assert.equal(reassigned.rate.value, null, 'overridden process cannot be used to infer production');
   const outside = await host.home({
     query: { start: '2026-11-01', end: '2026-11-02', grain: 'day', filters: {} },
     preference: {},

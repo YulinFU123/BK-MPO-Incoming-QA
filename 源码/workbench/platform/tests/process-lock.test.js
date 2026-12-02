@@ -44,36 +44,73 @@ function child(t, target, mode = 'lock') {
   };
 }
 
-test(
-  'crashed repository owner is recovered automatically without changing encrypted records',
-  { timeout: 20000 },
-  async (t) => {
-    const target = file();
-    const original = await createUnifiedRepository({
-      file: target,
-      password,
-      create: true,
-      initialLegacyState: fixture.legacyState,
-    });
-    const expected = await original.snapshot();
-    await original.close();
-    const before = digest(target),
-      owner = child(t, target, 'repository');
-    assert.equal((await owner.next()).state, 'ready');
-    owner.send('acquire');
-    assert.equal((await owner.next()).state, 'owned');
-    const ended = once(owner.process, 'exit');
-    owner.process.kill();
-    await ended;
-    assert.equal(fs.existsSync(target + '.lock'), true);
-    const reopened = await createUnifiedRepository({ file: target, password });
-    t.after(() => reopened.close());
-    assert.deepEqual(await reopened.snapshot(), expected);
-    assert.equal(digest(target), before);
-    await reopened.close();
-    assert.equal(fs.existsSync(target + '.lock'), false);
-  },
-);
+for (const reusedPid of [false, true]) {
+  test(
+    reusedPid
+      ? 'same SQLite lease recovers a crashed repository after its PID is recycled'
+      : 'crashed repository owner is recovered automatically without changing encrypted records',
+    { timeout: 20000 },
+    async (t) => {
+      const target = file();
+      const original = await createUnifiedRepository({
+        file: target,
+        password,
+        create: true,
+        initialLegacyState: fixture.legacyState,
+      });
+      const expected = await original.snapshot();
+      await original.close();
+      const before = digest(target),
+        owner = child(t, target, 'repository');
+      assert.equal((await owner.next()).state, 'ready');
+      owner.send('acquire');
+      assert.equal((await owner.next()).state, 'owned');
+      const ended = once(owner.process, 'exit');
+      owner.process.kill();
+      await ended;
+      const marker = target + '.lock';
+      assert.equal(fs.existsSync(marker), true);
+      if (reusedPid) {
+        const prior = JSON.parse(fs.readFileSync(marker, 'utf8'));
+        assert.equal(prior.pid, owner.process.pid);
+        assert.match(prior.leaseIdentity, /^[0-9a-f]{64}$/);
+        // The test runner is alive and does not own this repository's SQLite lease.
+        fs.writeFileSync(marker, JSON.stringify({ ...prior, pid: process.pid }));
+      }
+      const reopened = await createUnifiedRepository({ file: target, password });
+      t.after(() => reopened.close());
+      assert.deepEqual(await reopened.snapshot(), expected);
+      assert.equal(digest(target), before);
+      await reopened.close();
+      assert.equal(fs.existsSync(marker), false);
+    },
+  );
+}
+
+test('a replacement SQLite lease cannot clear a lock marker for a live PID', () => {
+  const target = file();
+  const marker = target + '.lock';
+  const lease = target + '.lock.sqlite';
+  fs.writeFileSync(target, 'protected-original');
+  const before = digest(target);
+  const release = acquireProcessLock(target);
+  let bytes;
+  try {
+    bytes = fs.readFileSync(marker, 'utf8');
+    const owner = JSON.parse(bytes);
+    assert.equal(owner.pid, process.pid);
+    assert.match(owner.leaseIdentity, /^[0-9a-f]{64}$/);
+  } finally {
+    release();
+  }
+  // Keeping the original file prevents the filesystem from reusing its identity.
+  fs.renameSync(lease, lease + '.original');
+  fs.writeFileSync(lease, '', { flag: 'wx' });
+  fs.writeFileSync(marker, bytes, { flag: 'wx' });
+  assert.throws(() => acquireProcessLock(target), { code: 'STORAGE_IN_USE' });
+  assert.equal(fs.readFileSync(marker, 'utf8'), bytes);
+  assert.equal(digest(target), before);
+});
 
 test('simultaneous crash recovery permits exactly one writer', { timeout: 20000 }, async (t) => {
   const target = file(),
