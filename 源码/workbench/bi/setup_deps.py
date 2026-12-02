@@ -18,8 +18,12 @@ def diagnose():
     report = dict(executable=sys.executable, version=sys.version, platform=sysconfig.get_platform(),
                   machine=platform.machine(), bits=struct.calcsize("P")*8,
                   free_threaded=bool(sysconfig.get_config_var("Py_GIL_DISABLED")),
+                  wheel_abi=f"cp{sys.version_info.major}{sys.version_info.minor}",
                   bundled_wheels_compatible=supported(), dependency_check=p.returncode,
-                  output=p.stdout, error=p.stderr)
+                  output=p.stdout, error=p.stderr,
+                  note=("随包解释器已预装依赖，无需安装 wheel；bundled_wheels_compatible 为 false 属正常。"
+                        if p.returncode == 0 else
+                        "依赖自检未通过：请确认随包 ..\\python 目录完整，勿把 cp315 wheel 装到 Python 3.12 上。"))
     text=json.dumps(report,ensure_ascii=False,indent=2)
     (BASE/"environment_report.txt").write_text(text,encoding="utf-8")
     print(text)
@@ -36,10 +40,20 @@ def main():
         print("依赖已就绪：",p.stdout)
         return 0
     print("当前解释器：",sys.executable,sys.version)
+    if sys.version_info[:2] == (3,12):
+        # The bundled runtime already ships compatible cp312 builds. Its wheels
+        # in wheels/cp315 are for an external CPython 3.15 deployment and must
+        # never be force-installed here.
+        print("随包 Python 3.12 应已预装 pandas / numpy / openpyxl；依赖自检未通过，说明随包运行环境可能不完整。")
+        print("请运行 环境诊断.bat 并把 environment_report.txt 交给维护人员，勿将 cp315 的 wheel 改名强制安装。")
+        return 2
     if not supported():
-        print("随附离线包仅适配 Windows x64 / 常规 CPython 3.15。请运行 环境诊断.bat，勿重命名 wheel 或强制安装。")
+        print("随附离线 wheel 仅适配 Windows x64 / 常规 CPython 3.15。请运行 环境诊断.bat，勿重命名 wheel 或强制安装。")
         return 2
     wheel_dir=BASE/"wheels"/"cp315"
+    if not wheel_dir.is_dir():
+        print("平台已内置可离线运行的 Python 3.12。外部 CPython 3.15 安装包请从 0.21.3-dev.89 的完整离线包取得。")
+        return 2
     for item in json.loads((BASE/"manifest.json").read_text(encoding="utf-8")):
         f=wheel_dir/item["file"]
         if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest()!=item["sha256"]:

@@ -5,7 +5,7 @@ BK 5F 品质驾驶舱 · 配置面板
 全部配置在面板里点选完成，点【生成报表】直接出 Excel。
 依赖：pandas、openpyxl（Windows 自带 Edge，无需额外安装界面库）
 """
-import os, sys, json, time, threading, subprocess, socket, traceback, datetime as dt, re, shutil, mimetypes
+import os, sys, json, time, threading, subprocess, socket, traceback, datetime as dt, re, shutil, mimetypes, uuid
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -16,8 +16,25 @@ sys.path.insert(0, BASE)
 _LIBS = os.path.join(BASE, "libs")                    # 免管理员安装的依赖目录
 if os.path.isdir(_LIBS):
     sys.path.insert(0, _LIBS)
-if sys.stdout is None or sys.stderr is None:          # pythonw 静默启动：日志写文件
-    _lf = open(os.path.join(BASE, "panel.log"), "a", encoding="utf-8")
+PANEL_LOG = os.path.join(BASE, "panel.log")
+
+
+def write_error_log(error_id, error):
+    """Persist a bounded traceback even when the panel runs with a console
+    (the common case), so the README's "send us panel.log" advice is true."""
+    try:
+        if os.path.exists(PANEL_LOG) and os.path.getsize(PANEL_LOG) > 2 * 1024 * 1024:
+            os.replace(PANEL_LOG, PANEL_LOG + ".1")
+        with open(PANEL_LOG, "a", encoding="utf-8") as handle:
+            handle.write("\n[%s] %s %s: %s\n" % (
+                dt.datetime.now().isoformat(timespec="seconds"), error_id, type(error).__name__, error))
+            handle.write(traceback.format_exc())
+    except Exception:
+        pass
+
+
+if sys.stdout is None or sys.stderr is None:          # pythonw 静默启动：同时接管输出
+    _lf = open(PANEL_LOG, "a", encoding="utf-8")
     sys.stdout = sys.stdout or _lf
     sys.stderr = sys.stderr or _lf
 import engine  # noqa: E402
@@ -302,6 +319,11 @@ class H(BaseHTTPRequestHandler):
                 with DATA_LOCK:
                     result = engine.preview_scheme(BASE, body["config"], body["scheme"])
                 return self._send(200, result)
+            if p == "/api/analytics/detail":
+                with DATA_LOCK:
+                    result = analytics.detail(BASE, body["config"], body.get("query", {}),
+                                              body.get("focus", {}), body.get("page", 1))
+                return self._send(200, result)
             if p in ("/api/analytics", "/api/analytics/export"):
                 with DATA_LOCK:
                     result = (analytics.export if p.endswith("/export") else analytics.analyze)(BASE, body["config"], body.get("query", {}))
@@ -353,7 +375,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"ok": False, "error": str(ex)})
         except Exception as ex:
             traceback.print_exc()
-            return self._send(200, {"ok": False, "error": f"操作失败：{type(ex).__name__}；请保留程序日志以便排查。"})
+            error_id = "PANEL-%s-%s" % (dt.datetime.now().strftime("%Y%m%d-%H%M%S"), uuid.uuid4().hex[:6])
+            write_error_log(error_id, ex)
+            return self._send(200, {"ok": False, "error": f"操作失败：{type(ex).__name__}（记录编号 {error_id}，详情见 panel.log）"})
         self._send(404, {"error": "not found"})
 
 

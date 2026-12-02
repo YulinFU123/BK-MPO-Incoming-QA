@@ -37,8 +37,8 @@
 
 ## 本地运行
 
-- 桌面前端：`源码/package.json`（Electron 45），入口 `main.js`
-- 平台层：`源码/workbench/platform`，见该目录 `README.md`
+- 当前工作台入口为 `源码/workbench/bootstrap.js`。同目录的 `bi-ui`、`bi` 与 `legacy` 对应当前便携程序加载的配套源码。
+- 平台层位于 `源码/workbench/platform`。在此目录用 Node.js 24.22 运行 `node --test --test-concurrency=1`。部分集成用例还使用 `PLATFORM_PYTHON` 指定的 Python 解释器及 BI 依赖。
 - BI 分析：`源码/bi`，Python 3.15，依赖安装见 `requirements-py315.txt`、`setup_deps.py`
 
 详细的部署、离线打包与验收流程见 `资料/审计与方案` 内的方案文档，以及 `成果/开始使用.md`。本仓库不提供可直接运行的完整程序。

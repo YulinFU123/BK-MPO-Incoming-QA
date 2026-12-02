@@ -174,25 +174,39 @@ def _lbl(series, pos=None):
 
 
 def inject_labels(path):
-    """把 'pcs | 占比' 之类的自定义文字写进数据点标签"""
+    """把 'pcs | 占比' 之类的自定义文字写进数据点标签，返回成功注入数量。"""
     if not LABELS:
-        return
-    tmp = path + ".tmp"
+        return 0
     A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    injected = 0
+
+    def series_block(match):
+        nonlocal injected
+        block = match.group(0)
+        mark = re.search(r"<tx><v>(CHT_\d+)</v></tx>", block)
+        if not mark or mark.group(1) not in LABELS:
+            return block
+        for i, label in enumerate(LABELS[mark.group(1)]):
+            rich = (f'<tx><rich><a:bodyPr {A}/><a:p {A}><a:pPr><a:defRPr sz="900" b="1"/></a:pPr>'
+                    f'<a:r><a:rPr lang="zh-CN" sz="900" b="1"/><a:t>{escape(label)}</a:t></a:r></a:p></rich></tx>')
+            # openpyxl 3.1.5 writes <idx val="0" /> (a space before "/>").
+            # The old exact string '<idx val="0"/>' never matched, so every
+            # custom label was silently dropped. Match both spellings.
+            needle = re.compile(r'(<dLbl>\s*<idx val="%d"\s*/>)' % i)
+            block, hits = needle.subn(lambda hit: hit.group(1) + rich, block, count=1)
+            injected += hits
+        return block
+
+    tmp = path + ".tmp"
     with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
         for it in zin.infolist():
             data = zin.read(it.filename)
             if it.filename.startswith("xl/charts/chart"):
-                x = data.decode("utf-8")
-                m = re.search(r"<tx><v>(CHT_\d+)</v></tx>", x)
-                if m and m.group(1) in LABELS:
-                    for i, t in enumerate(LABELS[m.group(1)]):
-                        rich = (f'<tx><rich><a:bodyPr {A}/><a:p {A}><a:pPr><a:defRPr sz="900" b="1"/></a:pPr>'
-                                f'<a:r><a:rPr lang="zh-CN" sz="900" b="1"/><a:t>{escape(t)}</a:t></a:r></a:p></rich></tx>')
-                        x = x.replace(f'<dLbl><idx val="{i}"/>', f'<dLbl><idx val="{i}"/>{rich}', 1)
-                    data = x.encode("utf-8")
+                x = re.sub(r"<ser(?:\s[^>]*)?>.*?</ser>", series_block, data.decode("utf-8"), flags=re.S)
+                data = x.encode("utf-8")
             zout.writestr(it, data)
-    shutil.move(tmp, path)
+    os.replace(tmp, path)
+    return injected
 
 
 class DataSheet:
@@ -2312,6 +2326,8 @@ def run_report(base, raw, log=print, only=None):
     wb.remove(wb.active)
     ctx["DS"] = DataSheet(wb.create_sheet("图表数据"))
 
+    CORE_PAGES = {"01_每日驾驶舱", "08_导入日志"}
+
     def page(name, fn, *a):
         try:
             log(f"  生成 {name} …")
@@ -2319,6 +2335,13 @@ def run_report(base, raw, log=print, only=None):
         except Exception as ex:
             import traceback
             traceback.print_exc()
+            if name in CORE_PAGES:
+                # A failed dashboard also silently skipped pages 02/03/04, yet
+                # the workbook was still saved and reported as a success.
+                # Never hand the user an incomplete report as if it were final.
+                raise RuntimeError(
+                    f"报表核心页面【{name}】生成失败，已中止导出，未生成残缺文件：{ex}"
+                ) from ex
             ctx["warn"].append(f"页面【{name}】生成失败：{ex}")
     page("01_每日驾驶舱", write_dashboard)
     if "dash" in ctx:
@@ -2371,10 +2394,20 @@ def run_report(base, raw, log=print, only=None):
     outdir = abspath(base, raw["paths"]["output"])
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, f"不良分析_{cur_day:%Y%m%d}_{dt.datetime.now():%H%M%S_%f}.xlsx")
-    wb.save(out)
-    inject_labels(out)
+    # Stage the whole workbook, then publish it atomically. A crash during
+    # label injection can no longer leave a half-written .xlsx or a "latest"
+    # file pointing at an incomplete report.
+    stage = out + ".tmp"
+    wb.save(stage)
+    injected = inject_labels(stage)
+    if LABELS and injected == 0:
+        ctx["warn"].append("图表自定义标签未能写入（图表 XML 结构不匹配），请检查 openpyxl 版本；数值本身不受影响。")
+    os.replace(stage, out)
     if not only:
-        shutil.copyfile(out, os.path.join(outdir, "不良分析_最新.xlsx"))
+        latest = os.path.join(outdir, "不良分析_最新.xlsx")
+        latest_stage = latest + ".tmp"
+        shutil.copyfile(out, latest_stage)
+        os.replace(latest_stage, latest)
     for w in ctx["warn"]:
         log("[警告] " + w)
     log(f"完成（{(dt.datetime.now() - t0).seconds}秒）：{out}")
@@ -2393,12 +2426,26 @@ def load_config_file(base):
 _CONFIG_LOCK = threading.RLock()
 
 def save_config_file(base, raw):
+    # A linked source folder (the main window's download directory) is injected
+    # at runtime and lives outside this working copy. Never persist that absolute
+    # path: a later workspace would load it without an authorisation and fail.
+    stored = json.loads(json.dumps(raw))
+    paths = stored.get("paths")
+    if isinstance(paths, dict):
+        candidate = paths.get("input")
+        if isinstance(candidate, str) and os.path.isabs(candidate):
+            try:
+                inside = os.path.commonpath([os.path.abspath(base), candidate]) == os.path.abspath(base)
+            except ValueError:
+                inside = False
+            if not inside:
+                paths["input"] = "每日原表"
     p = os.path.join(base, "config.json")
     with _CONFIG_LOCK:
         fd, tmp = tempfile.mkstemp(prefix="config_", suffix=".tmp", dir=base)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(raw, f, ensure_ascii=False, indent=1)
+                json.dump(stored, f, ensure_ascii=False, indent=1)
                 f.flush()
                 os.fsync(f.fileno())
             if os.path.exists(p):

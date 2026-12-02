@@ -121,6 +121,11 @@ table.t input[type=text],table.t select{padding:3px 8px}
 .check a{margin-left:auto;color:var(--blue);cursor:pointer;font-size:12px}
 .log{background:#0f1b2e;color:#c9e3ff;border-radius:8px;padding:12px 14px;font:12px/1.6 Consolas,"Microsoft YaHei",monospace;height:230px;overflow:auto;white-space:pre-wrap}
 .log .e{color:#ff9b9b}.log .w{color:#ffd37a}.log .k{color:#8ff0b5}
+a.fix-jump,.log a.log-fix{white-space:nowrap;cursor:pointer;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.banner a.fix-jump{margin-left:auto;color:inherit;font-weight:500}
+.pill.bad.fix-jump{color:#9c2b2b;background:var(--bad-l)}
+.log a.log-fix{color:#8ff0b5;margin-left:14px;font-family:inherit}
+.log a.log-fix:hover,.banner a.fix-jump:hover,.check a:hover{text-decoration:none;opacity:.82}
 .prog{height:6px;background:#e6ebf3;border-radius:3px;overflow:hidden;margin:10px 0}.prog i{display:block;height:100%;width:30%;background:linear-gradient(90deg,#2e75b6,#7fb4ec);animation:mv 1.1s infinite linear;border-radius:3px}
 @keyframes mv{0%{margin-left:-30%}100%{margin-left:100%}}
 .spin{width:18px;height:18px;border:3px solid #cfe0f3;border-top-color:var(--blue);border-radius:50%;animation:rot .7s linear infinite;display:inline-block}

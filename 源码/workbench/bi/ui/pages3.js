@@ -1,4 +1,9 @@
 'use strict';
+/* 取本地日期：UTC+8 的 00:00-08:00 用 toISOString() 会得到前一天。 */
+const biLocalToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 /* ============ 图表中心 ============ */
 const SV = (inner) => `<svg viewBox="0 0 54 36" fill="none">${inner}</svg>`;
 const CH_ICONS = {
@@ -117,7 +122,7 @@ PAGES.chk = el => {
         if (!n) return toast('没有识别到有效行（格式：2026-10-13 82079）', 'bad'); ta.value = ''; touch(); render(); toast(`已导入 ${n} 天`, 'ok');
       } }, '导入粘贴内容'),
       h('button', { class: 'btn', onclick: () => { const d = ((S.scan || {}).days || []).map(x => x.d).filter(x => !(x in C)); if (!d.length) return toast('数据里的日期都已在表中'); d.forEach(x => C[x] = ''); touch(); render(); } }, '补全数据里已有的日期'),
-      h('button', { class: 'btn', onclick: () => { const t = new Date().toISOString().slice(0, 10); if (!(t in C)) C[t] = ''; touch(); render(); } }, '+ 今天')))));
+      h('button', { class: 'btn', onclick: () => { const t = biLocalToday(); if (!(t in C)) C[t] = ''; touch(); render(); } }, '+ 今天')))));
   const vals = keys.map(k => parseFloat(C[k])).filter(v => v > 0);
   el.append(card(`已填 ${vals.length} 天`, vals.length ? `日均 ${fmt(vals.reduce((a, b) => a + b, 0) / vals.length)} · 最高 ${fmt(Math.max(...vals))} · 最低 ${fmt(Math.min(...vals))}` : '', null,
     vals.length ? h('div', { style: { marginBottom: '12px' } }, miniDays(keys.filter(k => parseFloat(C[k]) > 0).map(k => ({ d: k, n: parseFloat(C[k]) })), 90)) : null,
@@ -129,7 +134,7 @@ PAGES.chk = el => {
 /* ============ 改善项目 ============ */
 PAGES.improve = el => {
   const list = S.cfg.improve, sc = S.scan || {};
-  el.append(card('改善项目', '登记项目和开始日期，报表自动对比改善前后每日平均不良 pcs', h('button', { class: 'btn pri sm', onclick: () => { list.push({ enabled: true, name: '新改善项目', item: '', proc: '', owner: '', start: new Date().toISOString().slice(0, 10), plan: '', n: 7 }); touch(); render(); } }, '+ 新增项目'),
+  el.append(card('改善项目', '登记项目和开始日期，报表自动对比改善前后每日平均不良 pcs', h('button', { class: 'btn pri sm', onclick: () => { list.push({ enabled: true, name: '新改善项目', item: '', proc: '', owner: '', start: biLocalToday(), plan: '', n: 7 }); touch(); render(); } }, '+ 新增项目'),
     banner('info', '判定：改善率 ≥20% = 改善有效；−10%~20% = 效果不明显；≤ −10% = 恶化；改善后不足 3 个生产日 = 数据不足。'),
     list.length ? list.map((m, i) => h('div', { style: { border: '1px solid var(--line)', borderRadius: '9px', padding: '12px 14px', marginBottom: '10px' } },
       h('div', { class: 'gap', style: { marginBottom: '8px' } }, toggle(m.enabled !== false, v => { m.enabled = v; touch(); }, false, '启用改善项目 ' + (m.name || (i + 1))), h('b', {}, m.name || '（未命名）'), h('span', { class: 'sp' }), h('button', { class: 'btn sm ghost danger', onclick: () => { list.splice(i, 1); touch(); render(); } }, '删除')),
@@ -149,7 +154,7 @@ PAGES.tools = el => {
       if (j.ok) { const keep = S.cfg.paths; S.cfg = Object.assign(j.config, { paths: keep }); touch(); toast('已导入旧控制台配置', 'ok'); await scan(true); go('home'); }
     } }, '导入 不良分析_控制台.xlsx'), h('button', { class: 'btn', onclick: async () => { const p = await api('/api/pick', { kind: 'file' }); if (!p.path) return; busy('读取中…'); const j = await api('/api/legacy', { path: p.path }); busy(); if (j.ok) { const keep = S.cfg.paths; S.cfg = Object.assign(j.config, { paths: keep }); touch(); toast('已导入', 'ok'); await scan(true); go('home'); } } }, '选择其他文件…'))));
   el.append(card('备份与恢复', '配置保存在 config.json（每次保存自动生成 config.json.bak）', null, h('div', { class: 'gap' },
-    h('button', { class: 'btn', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S.cfg, null, 1)], { type: 'application/json' })), download: 'config_备份_' + new Date().toISOString().slice(0, 10) + '.json' }); document.body.append(a); a.click(); a.remove(); } }, '⬇ 导出配置'),
+    h('button', { class: 'btn', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S.cfg, null, 1)], { type: 'application/json' })), download: 'config_备份_' + biLocalToday() + '.json' }); document.body.append(a); a.click(); a.remove(); } }, '⬇ 导出配置'),
     h('label', { class: 'btn' }, '⬆ 导入配置', h('input', { type: 'file', accept: '.json', style: { display: 'none' }, onchange: e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { S.cfg = JSON.parse(t); touch(); toast('配置已导入', 'ok'); scan(true); } catch (x) { toast('不是有效的配置文件', 'bad'); } }); } })),
     h('button', { class: 'btn danger', onclick: async () => { if (!confirm('恢复默认设置？当前所有配置将被清空（建议先导出备份）。')) return; const st = await api('/api/state?default=1'); await api('/api/save', { config: st.config }); location.reload(); } }, '恢复默认设置'))));
   el.append(card('文件夹', null, null, h('div', { class: 'gap' }, h('button', { class: 'btn', onclick: () => api('/api/open', { what: 'base' }) }, '程序文件夹'), h('button', { class: 'btn', onclick: () => api('/api/open', { what: 'input', config: S.cfg }) }, '原表文件夹'),

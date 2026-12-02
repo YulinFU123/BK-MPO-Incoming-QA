@@ -116,10 +116,13 @@ def compute(A0, A, raw, query):
                 periods=rows,series=series,ranking=[dict(name=str(n) or "（空白）",key=str(n),quantity=float(v),share=float(v/total) if total else 0) for n,v in ranks.items()],
                 notes=notes)
 
-def analyze(base,raw,query):
+def _frame(base,raw):
+    """Shared data preparation for aggregation and drill-down. Keeping both on
+    the same frame guarantees that a clicked chart point and its detail rows
+    describe exactly the same filtered population."""
     raw=engine.merge_config(copy.deepcopy(raw))
     hist,_=engine.load_hist(base,raw)
-    if hist.empty: return dict(ok=True,empty=True,message="还没有数据：请设置原表目录并扫描。",query=normalize(query))
+    if hist.empty: return None
     engine.ensure_fieldmap(raw,hist.columns)
     engine.ensure_defects(raw,hist,engine.build_cfg(raw)["roles"])
     cfg=engine.build_cfg(raw)
@@ -128,11 +131,95 @@ def analyze(base,raw,query):
         raise ValueError("必要字段未映射，请到“数据与字段”检查员工、工序、不良代码和日期。")
     A0,bad=engine.build_frame(hist,cfg)
     A,logs=engine.apply_global(A0,cfg)
+    return raw,A0,A,bad,logs
+
+def analyze(base,raw,query):
+    prepared=_frame(base,raw)
+    if prepared is None: return dict(ok=True,empty=True,message="还没有数据：请设置原表目录并扫描。",query=normalize(query))
+    raw,A0,A,bad,logs=prepared
     result=compute(A0,A,raw,query)
     result["bad_dates"]=bad
     result["global_log"]=logs
     result["raw_patch"]=dict(fieldmap=raw["fieldmap"],defects=raw["defects"])
     return result
+
+DETAIL_COLUMNS=[
+    dict(key="date",label="业务日期"),dict(key="quantity",label="数量 pcs"),
+    dict(key="employee",label="责任员工"),dict(key="process",label="责任工序"),
+    dict(key="item",label="不良项目"),dict(key="code",label="不良代码"),
+    dict(key="product",label="产品类别"),dict(key="shift",label="班别"),
+    dict(key="file",label="来源文件"),
+]
+DETAIL_PAGE_SIZE=25
+
+def detail_frame(A0,A,raw,query,focus,page=1):
+    """Resolve a chart click into the exact source rows behind that mark.
+    focus only carries an index/key; the period bounds and dimension values are
+    always taken from the freshly computed result, never trusted from the UI."""
+    result=compute(A0,A,raw,query)
+    if result.get("empty"):
+        return dict(ok=True,empty=True,rows=[],total=0,page=1,pages=1,
+                    columns=DETAIL_COLUMNS,message=result["message"])
+    q=result["query"]
+    d=filter_frame(A,q,raw)
+    focus=focus if isinstance(focus,dict) else {}
+    kind=focus.get("type")
+    periods=result["periods"]
+    def index(value):
+        try: return int(value)
+        except (TypeError,ValueError): return -1
+    period=None
+    if kind=="period":
+        i=index(focus.get("index"))
+        if not 0<=i<len(periods): raise ValueError("明细周期已变化，请重新点击更新后的图表。")
+        period=periods[i]
+        title=f'{period["label"]}（{period["start"]} ～ {period["end"]}）'
+    elif kind=="series":
+        i,s=index(focus.get("index")),index(focus.get("series"))
+        if not 0<=i<len(periods) or not 0<=s<len(result["series"]):
+            raise ValueError("明细周期或对象已变化，请重新点击更新后的图表。")
+        period=periods[i]
+        line=result["series"][s]
+        d=d[d[DIMENSIONS[q["dimension"]]]==line["key"]]
+        title=f'{period["label"]} · {line["name"]}（{period["start"]} ～ {period["end"]}）'
+    elif kind=="rank":
+        key=str(focus.get("key",""))
+        if key not in {r["key"] for r in result["ranking"]}:
+            raise ValueError("排行对象已变化，请重新点击更新后的图表。")
+        d=d[d[DIMENSIONS[q["dimension"]]]==key]
+        title=f'{key or "（空白）"} · 当前分析范围（{q["start"]} ～ {q["end"]}）'
+    else:
+        raise ValueError("未知的明细范围，请重新点击图表。")
+    if period:
+        start,end=pd.Timestamp(period["start"]),pd.Timestamp(period["end"])
+    else:
+        start,end=pd.Timestamp(q["start"]),pd.Timestamp(q["end"])
+    subset=d[d["_date"].between(start,end)]
+    total=int(len(subset))
+    size=DETAIL_PAGE_SIZE
+    pages=max(1,(total+size-1)//size)
+    try: page=int(page)
+    except (TypeError,ValueError): page=1
+    page=max(1,min(page,pages))
+    window=subset.sort_values("_date",kind="stable").iloc[(page-1)*size:page*size]
+    rows=[dict(date=r["_date"].strftime("%Y-%m-%d"),quantity=float(r["_qty"]),
+               employee=str(r.get("_emp") or ""),process=str(r.get("_proc") or ""),
+               item=str(r.get("_item") or ""),code=str(r.get("_code") or ""),
+               product=str(r.get("_prod") or ""),shift=str(r.get("_shift") or ""),
+               file=str(r.get("来源文件") or "（未知）"))
+          for _,r in window.iterrows()]
+    return dict(ok=True,empty=False,title=title,columns=DETAIL_COLUMNS,rows=rows,
+                total=total,page=page,pages=pages,pageSize=size,
+                totalQuantity=float(subset["_qty"].sum()),
+                note="来源文件为导入时的原表文件名；历史库按业务键去重，不保留原表行号。数量为当前明细范围记录数量之和。")
+
+def detail(base,raw,query,focus,page=1):
+    prepared=_frame(base,raw)
+    if prepared is None:
+        return dict(ok=True,empty=True,rows=[],total=0,page=1,pages=1,
+                    columns=DETAIL_COLUMNS,message="还没有数据：请设置原表目录并扫描。")
+    raw,A0,A,bad,logs=prepared
+    return detail_frame(A0,A,raw,query,focus,page)
 
 def export(base,raw,query):
     from openpyxl import Workbook

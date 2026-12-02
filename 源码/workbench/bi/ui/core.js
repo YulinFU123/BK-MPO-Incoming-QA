@@ -170,7 +170,7 @@ function kpi(l, v, s, type) { return h('div', { class: 'kpi ' + (type || '') }, 
 function empty(msg) { return h('div', { class: 'empty' }, msg); }
 
 /* ============ 全局状态 ============ */
-const S = { cfg: null, meta: null, scan: null, last: null, base: '', page: 'daily', sel: { scheme: 0, chart: 0, improve: 0 }, saved: '', first: false, scanning: false, run: { running: false, n: 0, log: [], error: null, result: null } };
+const S = { cfg: null, meta: null, scan: null, last: null, base: '', linkedSource: '', inheritedFieldmap: null, page: 'daily', sel: { scheme: 0, chart: 0, improve: 0 }, saved: '', first: false, scanning: false, run: { running: false, n: 0, log: [], error: null, result: null } };
 const PAGES = {};
 const NAV = [
   ['grp', '分析工作台'], ['daily', 'chart', '邮件日报 · V10.2'], ['trends', 'chart', '日 / 周 / 月趋势'], ['groups', 'users', '员工与工序分组'], ['home', 'home', '完整报表导出'], ['grp', '数据'], ['data', 'db', '数据与字段'],
@@ -178,10 +178,32 @@ const NAV = [
   ['grp', '驾驶舱'], ['dash', 'compass', '驾驶舱设置'], ['alerts', 'bell', '预警规则'],
   ['grp', '补充'], ['chk', 'calc', '每日检查量'], ['improve', 'wrench', '改善项目'], ['tools', 'gear', '工具与备份']
 ];
-const TITLES = { daily: ["多工序日报工作台", "责任人员 · 数量与占比 · 可选产量 · 本地导出"], trends: ['趋势工作台', '日、自然周、自然月 · 自由筛选与对比'], groups: ['员工与工序分组', '维护可复用的分组，筛选时自动合并去重'], home: ['开始 · 生成报表', '放入原表 → 扫描 → 一键生成'], data: ['数据与字段', '数据源、字段映射、全局筛选'], schemes: ['筛选方案', '一个方案 = 一张分析表：工序 / 人员组 / 不良组 / 产品 / 班别'],
+const TITLES = { daily: ["多工序日报工作台", "责任人员 · 数量与占比 · 可选产量 · 本地导出"], trends: ['趋势工作台', '日、自然周、自然月 · 自由筛选与对比'], groups: ['员工与工序分组', '维护可复用的分组，筛选时自动合并去重'], home: ['开始 · 生成报表', '确认原表来源 → 扫描 → 一键生成'], data: ['数据与字段', '数据源、字段映射、全局筛选'], schemes: ['筛选方案', '一个方案 = 一张分析表：工序 / 人员组 / 不良组 / 产品 / 班别'],
   people: ['人员名单', '导入姓名并分组，供筛选方案“只看 / 排除”'], defects: ['不良类型', '归类不良代码、设置标准不良项目、决定是否统计'], charts: ['图表中心', '自由选择图表类型、数据方案、分类与系列'],
   dash: ['驾驶舱设置', '看板方案、分析窗口、专项不良、目标线、趋势参数'], alerts: ['预警规则', '条形图/表格标红标橙的规则与颜色'], chk: ['每日检查量', '填写后可计算真实不良率与趋势'],
   improve: ['改善项目', '登记项目，自动对比改善前后'], tools: ['工具与备份', '导入旧 Excel 控制台、备份与恢复'] };
+
+/* ============ 错误 → 需要配置的页面 ============ */
+const PAGE_LABELS = { home: '生成报表', data: '数据与字段', schemes: '筛选方案', people: '人员名单',
+  defects: '不良类型', charts: '图表中心', dash: '驾驶舱设置', chk: '每日检查量', alerts: '预警规则',
+  groups: '员工与工序分组', daily: '邮件日报', trends: '趋势工作台', improve: '改善项目', tools: '工具与备份' };
+const ERROR_TARGETS = [
+  [/【字段映射】|缺少必要用途|数量字段.*为空|非数字|修正原表/, 'data'],
+  [/报表核心页面|图表中心|图表【/, 'charts'],
+  [/全局筛选后没有数据|筛选方案|未启用.*方案/, 'schemes'],
+  [/看板方案|月度风险方案|目标不良率|预警不良率/, 'dash'],
+  [/人员名单|人员筛选模式|人员组/, 'people'],
+  [/每日检查量/, 'chk'],
+  [/不良类型|新增不良代码/, 'defects'],
+  [/没有数据|原表|xlsx|文件夹|扫描/, 'home'],
+];
+function pageLabel(p) { return PAGE_LABELS[p] || '生成报表'; }
+function pageForError(text) {
+  const s = String(text || '');
+  for (const [re, page] of ERROR_TARGETS) if (re.test(s)) return { page, label: pageLabel(page) };
+  return { page: 'home', label: '生成报表' };
+}
+function goToFix(text) { const t = pageForError(text); go(t.page); return t; }
 
 let saveT = null, saveChain = Promise.resolve(), saveRevision = 0;
 function touch() {
@@ -205,10 +227,15 @@ function roleCols() { const r = {}; for (const c in S.cfg.fieldmap) { const ro =
 function checks() {
   const out = [], sc = S.scan, P = P_();
   const add = (level, text, page, hint) => out.push({ level, text, page, hint });
-  if (!sc || !sc.rows) add('bad', '还没有数据：请把原表(xlsx)放进“每日原表”文件夹，再点【扫描数据】', 'home');
+  if (!sc || !sc.rows) add('bad', S.linkedSource
+    ? '还没有数据：请确认主程序「BI数据与导入」的下载文件夹里已有原表(xlsx)，再点【扫描数据】'
+    : '还没有数据：请把原表(xlsx)放进“每日原表”文件夹，再点【扫描数据】', 'home');
   const r = roleCols();
   const need = [['责任员工', '责任员工'], ['责任工序', '责任工序'], ['不良代码', '不良代码']].filter(([k]) => !r[k]).map(x => x[1]);
-  if (sc && sc.rows && (need.length || !(r['业务日期'] || r['记录时间']))) add('bad', '字段映射缺少必要用途：' + (need.concat(r['业务日期'] || r['记录时间'] ? [] : ['业务日期/记录时间'])).join('、'), 'data');
+  // Field mapping is a config problem, not a data problem. Checking it only
+  // when a scan had rows let a bad mapping reach the engine and fail at run
+  // time, while the check list showed an unrelated "no data" item instead.
+  if (need.length || !(r['业务日期'] || r['记录时间'])) add('bad', '字段映射缺少必要用途：' + (need.concat(r['业务日期'] || r['记录时间'] ? [] : ['业务日期/记录时间'])).join('、'), 'data');
   const names = schemeNames();
   if (!names.length) add('bad', '没有启用的筛选方案', 'schemes');
   if (names.length && !names.includes(P['看板方案'])) add('bad', `看板方案【${P['看板方案']}】不存在或未启用`, 'dash');
@@ -223,6 +250,13 @@ function checks() {
   if (sc && sc.items) { const have = sc.items.map(x => x.v); const miss = splitv(P['专项不良项目']).filter(x => !have.includes(x)); if (miss.length) add('warn', '专项不良项目在数据里没有出现：' + miss.join('、'), 'dash'); }
   const nw = Object.values(S.cfg.defects).filter(d => d.new).length;
   if (nw) add('info', `发现 ${nw} 个新增不良代码，建议到【不良类型】确认归类`, 'defects');
+  // The last failed run is the real blocker: surface it as a fixable item too.
+  // Without this the check list could say "no data" while the engine had
+  // already imported rows and failed on something entirely different.
+  if (S.run && S.run.error) {
+    const t = pageForError(S.run.error);
+    out.unshift({ level: 'bad', text: '上次生成失败：' + S.run.error, page: t.page, fix: true });
+  }
   if (!out.some(x => x.level === 'bad' || x.level === 'warn')) out.unshift({ level: 'ok', text: '配置检查通过', page: null });
   return out;
 }
@@ -299,14 +333,18 @@ async function scan(force, silent) {
     S.scan = j;
     if (typeof TR !== 'undefined') { TR.dirty = true; TR.sequence++; TR.pending = false; }
     if (j.raw_patch) { mergeDiscovered(j.raw_patch); touch(); }
-    if (!silent) toast(j.rows ? `扫描完成：${fmt(j.rows)} 行，${j.days.length} 个生产日` : '没有找到数据，请把原表放进“每日原表”文件夹', j.rows ? 'ok' : 'bad');
+    if (!silent) toast(j.rows ? `扫描完成：${fmt(j.rows)} 行，${j.days.length} 个生产日`
+      : S.linkedSource ? '没有找到数据：请确认主程序「BI数据与导入」的下载文件夹里有原表(xlsx)'
+      : '没有找到数据，请把原表放进“每日原表”文件夹', j.rows ? 'ok' : 'bad');
   }
   render();
   if (S.page === 'trends' && typeof loadTrend === 'function' && S.scan?.rows) loadTrend();
 }
 async function startRun() {
   if (S.run.running) return;
-  const bad = checks().filter(c => c.level === 'bad' && c.page !== 'home');
+  // A recorded failure is informational and already has its own jump link;
+  // it must not block a retry once the user fixed the underlying config.
+  const bad = checks().filter(c => c.level === 'bad' && c.page !== 'home' && !c.fix);
   if (bad.length) { toast('请先处理：' + bad[0].text, 'bad'); go(bad[0].page); return; }
   S.run = { running: true, n: 0, log: [], error: null, result: null, t0: Date.now() };
   const j = await api('/api/run', { config: S.cfg });
@@ -314,10 +352,26 @@ async function startRun() {
   if (S.page === 'home') render();
   pollRun();
 }
+function runLogClass(line) {
+  return /[✘✗✕×]|失败|错误/.test(line) ? 'e' : /警告/.test(line) ? 'w' : /完成/.test(line) ? 'k' : '';
+}
+function drawRunLog(box) {
+  if (!box) return;
+  box.innerHTML = '';
+  S.run.log.forEach(line => {
+    const cls = runLogClass(line), row = h('div', { class: cls }, line);
+    if (cls === 'e') {
+      const t = pageForError(line);
+      row.append(h('a', { class: 'log-fix', onclick: () => go(t.page) }, `去【${t.label}】处理 ›`));
+    }
+    box.append(row);
+  });
+  box.scrollTop = box.scrollHeight;
+}
 async function pollRun() {
   const j = await api('/api/status?since=' + S.run.n);
   if (j && j.log) { S.run.log.push(...j.log); S.run.n = j.n; }
-  const lg = $('#runlog'); if (lg) { lg.innerHTML = ''; S.run.log.forEach(l => lg.append(h('div', { class: /✘|失败|错误/.test(l) ? 'e' : /警告/.test(l) ? 'w' : /完成/.test(l) ? 'k' : '' }, l))); lg.scrollTop = lg.scrollHeight; }
+  drawRunLog($('#runlog'));
   if (j && j.done) {
     S.run.running = false; S.run.error = j.error; S.run.result = j.result;
     if (j.result) { S.last = Object.assign({ time: new Date().toLocaleString('zh-CN') }, j.result); delete S.last.raw; if (j.result.raw) { mergeDiscovered(j.result.raw); } scan(true, true); }
@@ -332,6 +386,8 @@ async function boot() {
   const st = await api('/api/state');
   if (!st.config) { document.body.innerHTML = '<p style="padding:40px">无法连接到程序，请重新双击启动。</p>'; return; }
   S.cfg = st.config; S.meta = st.meta; S.last = st.last; S.base = st.base; S.first = st.first_run;
+  S.linkedSource = st.linkedSource || '';
+  S.inheritedFieldmap = st.inheritedFieldmap || null;
   fetch('/api/ping').catch(() => { }); setInterval(() => fetch('/api/ping').catch(() => { }), 4000);
   window.addEventListener('pagehide', () => navigator.sendBeacon && navigator.sendBeacon('/api/bye', '{}'));
   render();

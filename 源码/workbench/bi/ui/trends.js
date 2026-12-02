@@ -73,13 +73,66 @@ function trendChart(rows, lines, height=270) {
   lines.forEach((line,index)=>{
     let path='',open=false;line.values.forEach((v,i)=>{if(v==null){open=false;return;}path+=`${open?'L':'M'}${x(i)},${y(v)} `;open=true;});
     const color=PALETTE[index%PALETTE.length];svg.append(svgEl('path',{d:path,fill:'none',stroke:color,'stroke-width':lines.length===1?3:2,'stroke-linejoin':'round'}));
-    line.values.forEach((v,i)=>{if(v==null)return;const dot=svgEl('circle',{cx:x(i),cy:y(v),r:rows.length>100?1.5:3.5,fill:color});dot.append(svgEl('title',{},`${rows[i].label} · ${line.name}：${fmt(v)} pcs\n${rows[i].start} ～ ${rows[i].end}`));svg.append(dot);});
+    line.values.forEach((v,i)=>{
+      if(v==null)return;
+      const dot=svgEl('circle',{cx:x(i),cy:y(v),r:rows.length>100?1.5:3.5,fill:color});
+      dot.append(svgEl('title',{},`${rows[i].label} · ${line.name}：${fmt(v)} pcs\n${rows[i].start} ～ ${rows[i].end}\n点击查看明细`));
+      dot.style.cursor='pointer';dot.setAttribute('role','button');dot.setAttribute('tabindex','0');
+      const open=()=>openTrendDetail(lines.length>1?{type:'series',index:i,series:index}:{type:'period',index:i},`${rows[i].label} · ${line.name}`);
+      dot.addEventListener('click',open);
+      dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+      svg.append(dot);
+    });
   });
   wrap.append(svg,h('div',{class:'chart-legend'},lines.map((line,i)=>h('span',{},h('i',{style:{background:PALETTE[i%PALETTE.length]}}),line.name))));return wrap;
 }
 function trendDrill(row) {
   const q=trendQuery();if(!row.key)return toast('空白对象请在数据中补全后分析');
   const key={employee:'employees',process:'processes',item:'items'}[q.dimension];q[key]=[row.key];dirtyTrend();loadTrend();
+}
+/* ============ 图表明细下钻 ============ */
+const TD={dialog:null,focus:null,label:'',page:1,sequence:0};
+function detailStale(){return TR.dirty||TR.resultKey!==trendKey();}
+async function openTrendDetail(focus,label){
+  if(!TR.result||TR.result.empty)return toast('请先更新分析，再查看明细','bad');
+  if(detailStale())return toast('筛选已更改，请先点击“更新分析”再查看明细','bad');
+  if(TD.dialog){TD.dialog.close();TD.dialog=null;}
+  const dlg=h('dialog',{class:'bi-detail-drawer',style:{width:'min(940px,94vw)',maxHeight:'88vh',padding:'0',border:'1px solid #cfdce0',borderRadius:'12px',boxShadow:'0 18px 50px rgba(20,50,60,.22)'}});
+  dlg.addEventListener('close',()=>{dlg.remove();if(TD.dialog===dlg)TD.dialog=null;});
+  document.body.append(dlg);
+  TD.dialog=dlg;TD.focus=focus;TD.label=label||'图表明细';TD.page=1;
+  dlg.showModal();
+  await renderTrendDetail();
+}
+async function renderTrendDetail(){
+  const dlg=TD.dialog;if(!dlg)return;
+  const seq=++TD.sequence;
+  const head=h('div',{style:{display:'flex',alignItems:'center',gap:'12px',padding:'16px 20px',borderBottom:'1px solid #e3ebee'}},
+    h('div',{style:{flex:'1'}},h('h3',{style:{margin:'0',fontSize:'16px'}},TD.label),h('div',{class:'hint',style:{marginTop:'4px'}},'图表明细 · 关闭后原筛选不变')),
+    h('button',{class:'btn sm',onclick:()=>dlg.close()},'关闭'));
+  const body=h('div',{style:{padding:'16px 20px',overflow:'auto',maxHeight:'calc(88vh - 130px)'}},h('div',{class:'hint'},'正在读取明细…'));
+  dlg.replaceChildren(head,body);
+  let res;
+  try{res=await api('/api/analytics/detail',{config:clone(S.cfg),query:clone(trendQuery()),focus:TD.focus,page:TD.page});}
+  catch(e){res={ok:false,error:e.message};}
+  if(seq!==TD.sequence||TD.dialog!==dlg)return;
+  body.replaceChildren();
+  if(!res||res.ok===false){body.append(banner('bad',(res&&res.error)||'明细读取失败'));return;}
+  if(res.empty){body.append(banner('info',res.message||'当前范围没有明细记录'));return;}
+  body.append(h('div',{class:'gap',style:{marginBottom:'12px',flexWrap:'wrap',alignItems:'center'}},
+    h('span',{class:'pill blue'},'共 '+fmt(res.total)+' 条记录'),h('span',{class:'pill'},'合计 '+fmt(res.totalQuantity)+' pcs'),h('span',{class:'hint'},'第 '+res.page+' / '+res.pages+' 页')));
+  const columns=res.columns||[];
+  const table=h('table',{class:'t'},h('thead',{},h('tr',{},columns.map(c=>h('th',{},c.label)))));
+  const tb=h('tbody',{});
+  (res.rows||[]).forEach(r=>tb.append(h('tr',{},columns.map(c=>h('td',{class:c.key==='quantity'?'num':''},c.key==='quantity'?fmt(r[c.key]):(r[c.key]||'—'))))));
+  table.append(tb);
+  body.append(h('div',{class:'scroll',style:{maxHeight:'52vh'}},table));
+  if(!(res.rows||[]).length)body.append(empty('这一页没有记录。'));
+  body.append(h('div',{class:'gap',style:{marginTop:'12px',alignItems:'center'}},
+    h('button',{class:'btn sm',disabled:res.page<=1,onclick:()=>{TD.page=res.page-1;renderTrendDetail();}},'上一页'),
+    h('span',{class:'hint'},res.page+' / '+res.pages),
+    h('button',{class:'btn sm',disabled:res.page>=res.pages,onclick:()=>{TD.page=res.page+1;renderTrendDetail();}},'下一页')),
+    h('p',{class:'hint',style:{marginTop:'12px'}},res.note||''));
 }
 function resultPanel(el) {
   const r=TR.result;
@@ -90,19 +143,21 @@ function resultPanel(el) {
   if(stale)el.append(banner('warn','下方仍是上次结果，请更新分析以应用当前筛选。'));
   const sum=r.summary, source=r.source;
   el.append(h('div',{class:'g4 metric-row'},kpi('筛选内不良记录',fmt(sum.quantity),'pcs · 按数量字段汇总'),kpi('涉及员工',fmt(sum.employees),'人数，不代表员工不良率'),kpi('涉及工序',fmt(sum.processes),'个责任工序'),kpi('有来源记录的日期',fmt(sum.source_days),'天 · 无记录不等于零不良')));
-  const last=r.periods[r.periods.length-1];
-  el.append(card('不良数量趋势',`${r.query.start} — ${r.query.end}`,h('span',{class:'pill blue'},PERIODS.find(p=>p.v===r.query.period).t),
+  const last=r.periods[r.periods.length-1]||{status:'—',change:null,comparison:'暂无周期'};
+  el.append(card('不良数量趋势',`${r.query.start} — ${r.query.end} · 点击数据点查看明细`,h('span',{class:'pill blue'},(PERIODS.find(p=>p.v===r.query.period)||{t:'趋势'}).t),
     trendChart(r.periods,[{name:'筛选内不良记录 pcs',values:r.periods.map(p=>p.quantity)}]),
     h('div',{class:'trend-foot'},h('span',{},'原始数据覆盖：'+source.start+' ～ '+source.end),h('span',{},'最近周期：'+last.status+' · '+(last.change==null?last.comparison:'环比 '+(last.change>0?'+':'')+(last.change*100).toFixed(1)+'%')))));
-  const ranking=h('div',{class:'rank-list'});r.ranking.slice(0,r.query.top).forEach((row,i)=>ranking.append(h('button',{class:'rank-row',onclick:()=>{if(stale)return toast('请先更新分析');trendDrill(row);},title:'点击仅看此对象'},
-    h('span',{class:'rank-no'},String(i+1).padStart(2,'0')),h('span',{class:'rank-info'},h('span',{class:'rank-name'},row.name),h('span',{class:'rank-track'},h('i',{style:{width:(row.share*100)+'%'}}))),h('b',{},fmt(row.quantity)),h('small',{},(row.share*100).toFixed(1)+'%'))));
+  const ranking=h('div',{class:'rank-list'});r.ranking.slice(0,r.query.top).forEach((row,i)=>ranking.append(h('button',{class:'rank-row',onclick:()=>{if(stale)return toast('请先更新分析');trendDrill(row);},title:'点击整行仅看此对象；点击数字查看明细'},
+    h('span',{class:'rank-no'},String(i+1).padStart(2,'0')),h('span',{class:'rank-info'},h('span',{class:'rank-name'},row.name),h('span',{class:'rank-track'},h('i',{style:{width:(row.share*100)+'%'}}))),
+    h('b',{title:'点击查看明细记录',style:{cursor:'pointer',textDecoration:'underline',textUnderlineOffset:'3px'},onclick:e=>{e.stopPropagation();if(stale)return toast('请先更新分析');openTrendDetail({type:'rank',key:row.key},row.name+' · 明细');}},fmt(row.quantity)),
+    h('small',{},(row.share*100).toFixed(1)+'%'))));
   if(!r.ranking.length)ranking.append(empty('当前筛选无匹配记录，请检查选择或排除条件。'));
-  el.append(h('div',{class:'analysis-columns'},card('对象趋势对比','排行前 '+r.query.top+' 项',null,r.series.length?trendChart(r.periods,r.series,290):empty('无匹配记录')),
-    card('不良记录排行','数量与筛选内占比 · 点击下钻',null,ranking)));
-  const table=h('table',{class:'t period-table'},h('thead',{},h('tr',{},['周期 / 实际日期','不良记录 pcs','前周期 pcs','环比','记录日期 / 日历天数','状态'].map(t=>h('th',{},t)))),h('tbody',{},r.periods.map(row=>h('tr',{},
-    h('td',{},h('b',{},row.label),h('div',{class:'hint'},row.start+' ～ '+row.end)),h('td',{class:'num'},row.quantity==null?'无来源记录':fmt(row.quantity)),h('td',{class:'num'},row.previous==null?'—':fmt(row.previous)),
+  el.append(h('div',{class:'analysis-columns'},card('对象趋势对比','排行前 '+r.query.top+' 项 · 点击数据点查看明细',null,r.series.length?trendChart(r.periods,r.series,290):empty('无匹配记录')),
+    card('不良记录排行','点数字看来源明细 · 点整行仅看该对象',null,ranking)));
+  const table=h('table',{class:'t period-table'},h('thead',{},h('tr',{},['周期 / 实际日期','不良记录 pcs','前周期 pcs','环比','记录日期 / 日历天数','状态'].map(t=>h('th',{},t)))),h('tbody',{},r.periods.map((row,i)=>h('tr',{},
+    h('td',{},h('b',{},row.label),h('div',{class:'hint'},row.start+' ～ '+row.end)),h('td',{class:'num'},row.quantity==null?'无来源记录':h('span',{title:'点击查看该周期的明细记录',style:{cursor:'pointer',textDecoration:'underline',textUnderlineOffset:'3px'},onclick:()=>{if(stale)return toast('请先更新分析');openTrendDetail({type:'period',index:i},row.label+' · '+row.start+' ～ '+row.end);}},fmt(row.quantity))),h('td',{class:'num'},row.previous==null?'—':fmt(row.previous)),
     h('td',{class:'num',title:row.comparison,style:{color:row.change>0?'#b65d4c':row.change<0?'#26846c':'inherit'}},row.change==null?'—':(row.change>0?'+':'')+(row.change*100).toFixed(1)+'%'),h('td',{class:'num'},row.source_days+' / '+row.calendar_days),h('td',{},h('span',{class:'pill '+(row.status==='完整记录日期'?'ok':'warn')},row.status))))));
-  el.append(card('周期明细','不完整周期或数据有缺口时，不展示可能误导的环比',null,h('div',{class:'scroll',style:{maxHeight:'440px'}},table)));
+  el.append(card('周期明细','点击周期数量查看来源明细 · 不完整周期或数据有缺口时不展示可能误导的环比',null,h('div',{class:'scroll',style:{maxHeight:'440px'}},table)));
   el.append(h('details',{class:'method-note'},h('summary',{},'统计口径与数据质量'),r.notes.map(n=>h('p',{},n)),r.bad_dates?h('p',{class:'bad'},`已剔除 ${r.bad_dates} 行无法识别的日期，请修正原始数据。`):null,(r.global_log||[]).map(n=>h('p',{},n))));
 }
 PAGES.trends=el=>{

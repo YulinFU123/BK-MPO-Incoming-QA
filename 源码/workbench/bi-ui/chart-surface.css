@@ -1,0 +1,351 @@
+:root {
+  --cs-ink: #142333;
+  --cs-muted: #506176;
+  --cs-grid: #9baaba;
+  --cs-surface: #fbfcfd;
+  --cs-line-0: #0969c8;
+  --cs-line-1: #9b5219;
+  --cs-line-2: #236a54;
+  --cs-line-3: #7548aa;
+  --cs-response: var(--motion-control, 140ms) var(--motion-ease, ease-out);
+}
+:root[data-theme='graphite'],
+:root[data-fusion-theme='graphite'] {
+  --cs-ink: #edf2f8;
+  --cs-muted: #b8c5d4;
+  --cs-grid: #697c91;
+  --cs-surface: #242e3b;
+  --cs-line-0: #91c2ff;
+  --cs-line-1: #f2be85;
+  --cs-line-2: #8ed5bb;
+  --cs-line-3: #d3b5ff;
+}
+:root[data-theme='contrast'],
+:root[data-fusion-theme='contrast'] {
+  --cs-grid: #66788a;
+  --cs-ink: #101820;
+  --cs-muted: #344555;
+  --cs-surface: #fff;
+  --cs-line-0: #00478a;
+  --cs-line-1: #863900;
+}
+:root .chart-surface {
+  margin: 0;
+  color: var(--cs-ink);
+  font:
+    13px/1.5 'Segoe UI',
+    'Microsoft YaHei UI',
+    sans-serif;
+}
+:root .cs-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 22px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.cs-legend small {
+  color: var(--cs-muted);
+  margin-inline-start: auto;
+}
+.cs-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.cs-key i {
+  width: 22px;
+  border-top: 3px solid var(--series-color);
+}
+.cs-key:nth-child(even) i {
+  border-top-style: dashed;
+}
+.chart-surface [data-series='0'] {
+  --series-color: var(--cs-line-0);
+}
+.chart-surface [data-series='1'] {
+  --series-color: var(--cs-line-1);
+}
+.chart-surface [data-series='2'] {
+  --series-color: var(--cs-line-2);
+}
+.chart-surface [data-series='3'] {
+  --series-color: var(--cs-line-3);
+}
+:root .cs-scroll {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: auto;
+  border-bottom: 1px solid var(--cs-grid);
+  padding-bottom: 4px;
+}
+:root .cs-scroll:focus-visible {
+  outline: 2px solid var(--cs-line-0);
+  outline-offset: 3px;
+}
+:root .chart-surface-svg {
+  display: block;
+  max-width: none !important;
+  width: auto !important;
+  height: var(--cs-height, 320px) !important;
+  overflow: visible;
+}
+:root .cs-canvas-row {
+  display: flex;
+  width: max-content;
+  position: relative;
+}
+:root .cs-fixed-axis {
+  position: sticky;
+  left: 0;
+  flex: none;
+  z-index: 2;
+  overflow: visible;
+}
+:root .cs-fixed-axis .cs-axis-background {
+  fill: var(--cs-surface);
+}
+:root .cs-fixed-axis :is(.cs-axis, .cs-unit) {
+  fill: var(--cs-muted);
+  font-size: 13px;
+}
+:root .chart-surface .cs-grid {
+  stroke: var(--cs-grid);
+  stroke-width: 1;
+  stroke-dasharray: 0;
+}
+:root .chart-surface .cs-axis,
+:root .chart-surface .cs-unit {
+  font-size: 12px;
+  fill: var(--cs-muted);
+}
+:root .chart-surface .cs-line {
+  fill: none;
+  stroke: var(--series-color);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+:root .chart-surface .cs-line[data-series='1'],
+:root .chart-surface .cs-line[data-series='3'] {
+  stroke-dasharray: 7 4;
+}
+:root .chart-surface .cs-gap-bridge {
+  stroke: var(--cs-muted);
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+:root .chart-surface .cs-point {
+  fill: var(--cs-surface);
+  stroke: var(--series-color);
+  stroke-width: 2.5;
+  cursor: pointer;
+  transition: r var(--cs-response), fill var(--cs-response),
+    stroke var(--cs-response), filter var(--cs-response);
+}
+:root .chart-surface .cs-point:focus-visible {
+  outline: 2px solid var(--series-color);
+  outline-offset: 3px;
+}
+.cs-mark-readout {
+  box-sizing: border-box;
+  margin: 0 0 7px;
+  min-block-size: 28px;
+  border-inline-start: 2px solid var(--accent, var(--cs-line-0));
+  padding: 4px 8px;
+  background: var(--surface-2, var(--cs-surface));
+  color: var(--text, var(--cs-ink));
+  font: 12px/1.5 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  overflow-wrap: anywhere;
+}
+.cs-fitted > .cs-mark-readout {
+  /* Wrapped hover text must not resize the plot under the pointer. */
+  block-size: 44px;
+  flex: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+[data-chart-mark] { cursor: pointer; }
+.cs-inspect-mark {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: all;
+  transition: fill var(--cs-response), stroke var(--cs-response), filter var(--cs-response);
+}
+.cs-inspect-mark:is([data-chart-hovered], :focus-visible) {
+  fill: color-mix(in srgb, var(--accent, var(--cs-line-0)) 20%, transparent);
+  stroke: var(--accent, var(--cs-line-0));
+  filter: drop-shadow(0 0 3px var(--accent, var(--cs-line-0)));
+}
+.cs-inspect-mark[data-chart-selected] {
+  stroke: var(--text, var(--cs-ink));
+  stroke-dasharray: 4 2;
+}
+:root .chart-surface .cs-point:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+  r: 6.5px;
+  fill: var(--series-color);
+  stroke: var(--cs-surface);
+  filter: drop-shadow(0 0 3px var(--series-color));
+}
+:root .chart-surface .cs-point[data-chart-selected] {
+  outline: 2px solid var(--cs-ink);
+  outline-offset: 3px;
+}
+.home-graphic-scroll svg [data-chart-mark]:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+  stroke: var(--text, var(--cs-ink));
+  stroke-width: 2px;
+  filter: drop-shadow(0 0 3px var(--accent, var(--cs-line-0)));
+}
+.home-graphic-scroll svg [data-chart-mark] {
+  transition: stroke var(--cs-response), stroke-width var(--cs-response), filter var(--cs-response);
+}
+.home-graphic-scroll svg [data-chart-selected] { stroke-dasharray: 4 2; }
+.home-graphic-scroll .home-value { pointer-events: none; }
+.home-rank-item:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+  background: var(--accent-soft, #0969c825);
+  outline: 2px solid var(--accent, var(--cs-line-0));
+  outline-offset: -1px;
+}
+.home-rank-item[data-chart-selected] { outline-color: var(--text, var(--cs-ink)); }
+:is(.home-rank-item, .lab-rank-row)[data-chart-mark] {
+  transition: background-color var(--cs-response), box-shadow var(--cs-response),
+    outline-color var(--cs-response);
+}
+.lab-rank-row:is([data-chart-hovered], :focus-visible, [data-chart-selected]) .lab-rank-fill {
+  background-color: color-mix(in srgb, var(--cs-line-0) 82%, var(--cs-ink));
+}
+.lab-rank-fill { transition: background-color var(--cs-response); }
+.lab-employee-point:is([data-chart-hovered], :focus-visible, [data-chart-selected]) .lab-employee-dot {
+  r: 6px;
+  fill: var(--accent, var(--cs-line-0));
+  filter: drop-shadow(0 0 3px var(--accent, var(--cs-line-0)));
+}
+.lab-employee-dot {
+  transition: r var(--cs-response), fill var(--cs-response), filter var(--cs-response);
+}
+.lab-employee-point[data-chart-selected] .lab-employee-point-hit {
+  stroke: var(--text, var(--cs-ink));
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 2;
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  :root .chart-surface .cs-point,
+  .cs-inspect-mark,
+  .home-graphic-scroll svg [data-chart-mark],
+  :is(.home-rank-item, .lab-rank-row)[data-chart-mark],
+  .lab-rank-fill,
+  .lab-employee-dot { transition: none; }
+}
+@media (forced-colors: active) {
+  [data-chart-mark]:is([data-chart-hovered], :focus-visible, [data-chart-selected]) {
+    outline: 2px solid Highlight;
+  }
+  .cs-inspect-mark:is([data-chart-hovered], [data-chart-selected]) { stroke: Highlight; }
+}
+:root .chart-surface .cs-value {
+  fill: var(--cs-ink);
+  font:
+    650 13px 'Segoe UI',
+    'Microsoft YaHei UI',
+    sans-serif;
+  paint-order: stroke;
+  stroke: var(--cs-surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+:root .chart-surface .cs-leader {
+  stroke: var(--series-color);
+  stroke-width: 1;
+}
+:root .chart-surface .cs-missing {
+  fill: var(--cs-muted);
+  font-size: 11px;
+}
+:root .cs-caption {
+  margin-top: 10px;
+  color: var(--cs-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+:root .cs-series-pane {
+  padding-top: 12px;
+  border-top: 1px solid var(--cs-grid);
+  width: max-content;
+  min-width: 100%;
+}
+:root .cs-series-pane > strong {
+  position: sticky;
+  left: 0;
+  display: block;
+  padding-left: 8px;
+  font-size: 13px;
+}
+:root .cs-data {
+  margin-top: 12px;
+  overflow: auto;
+}
+:root .cs-data summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--cs-muted);
+  padding-block: 6px;
+}
+:root .cs-data table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 420px;
+}
+:root .cs-data :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--cs-grid);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+:root .cs-data tr > :first-child {
+  text-align: left;
+}
+:root .cs-data th {
+  background: var(--cs-surface);
+  color: var(--cs-ink);
+}
+:root #trendChart {
+  height: auto;
+  min-height: 320px;
+  overflow: visible;
+}
+:root #chartKey {
+  display: none;
+}
+:root .trend-scroll:has(.chart-surface) {
+  overflow: visible;
+}
+:root .pareto-svg {
+  min-width: 960px;
+  width: 100%;
+  height: auto;
+  --axis-scale: 1 !important;
+}
+:root #paretoPlot {
+  overflow-x: auto;
+}
+:root .pareto-svg .chart-grid {
+  stroke: var(--cs-grid);
+  stroke-width: 1;
+}
+:root .pareto-svg .chart-axis {
+  fill: var(--cs-muted);
+  font-size: 12px;
+}
+:root .pareto-svg .pareto-value {
+  fill: var(--cs-ink);
+  font-size: 13px;
+  font-weight: 650;
+  paint-order: stroke;
+  stroke: var(--cs-surface);
+  stroke-width: 4px;
+}

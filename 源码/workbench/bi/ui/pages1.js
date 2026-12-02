@@ -10,6 +10,11 @@ PAGES.home = el => {
   const rs = run.result || S.last, dash = rs && rs.dash;
   const lamp = dash ? ['#12a150', '#e8a317', '#d64545'][dash.lvl] : '#c5cedb';
   const ck = checks(), nb = ck.filter(c => c.level === 'bad').length;
+  // Prefer a real config page: "还没有数据" points at home, which would be
+  // a no-op jump and leave the user staring at the same screen.
+  const firstBad = ck.find(c => c.level === 'bad' && c.page && c.page !== 'home') ||
+    ck.find(c => c.level === 'bad' && c.page);
+  const errorTarget = pageForError(run.error);
   // ① 生成（放最上面：主操作 + 进度 + 结果）
   el.append(card('生成报表', '导入新文件 → 去重 → 按规则筛选 → 输出 Excel（驾驶舱 / 趋势 / 月度 / 风险 / 各方案分析表）', null,
     h('div', { class: 'gap' },
@@ -17,10 +22,13 @@ PAGES.home = el => {
       rs && rs.output ? h('button', { class: 'btn', onclick: () => api('/api/open', { what: 'latest', config: S.cfg }) }, '打开最新报告') : null,
       rs && rs.output ? h('button', { class: 'btn', onclick: () => api('/api/open', { what: 'output', config: S.cfg }) }, '打开结果文件夹') : null,
       run.running ? h('span', { class: 'hint' }, h('span', { class: 'spin', style: { width: '14px', height: '14px', borderWidth: '2px', verticalAlign: 'middle', marginRight: '6px' } }), '正在生成，请稍候…') : null,
-      !run.running && nb ? h('span', { class: 'pill bad' }, `还有 ${nb} 项必须先处理（见下方配置检查）`) : null),
+      !run.running && nb ? h('a', { class: 'pill bad fix-jump', onclick: () => firstBad && go(firstBad.page) },
+        `还有 ${nb} 项必须先处理 · 去【${pageLabel(firstBad ? firstBad.page : 'home')}】›`) : null),
     run.running ? h('div', { class: 'prog' }, h('i')) : null,
     (run.running || run.log.length) ? h('div', { class: 'log mt', id: 'runlog' }) : null,
-    run.error ? h('div', { class: 'mt' }, banner('bad', '生成失败：' + run.error)) : null,
+    run.error ? h('div', { class: 'mt' }, banner('bad',
+      h('span', {}, '生成失败：' + run.error),
+      h('a', { class: 'fix-jump', onclick: () => go(errorTarget.page) }, `去【${errorTarget.label}】处理 ›`))) : null,
     rs && rs.output && !run.running ? h('div', { class: 'mt' },
       h('div', { class: 'row', style: { alignItems: 'center' } },
         h('div', { class: 'col' }, h('div', { class: 'gap' }, h('span', { class: 'lamp', style: { background: lamp } }), h('b', {}, '品质状态：' + (dash ? ['正常', '注意', '异常'][dash.lvl] : '—')), h('span', { class: 'hint' }, `业务日 ${rs.cur_day || ''}`)),
@@ -28,22 +36,26 @@ PAGES.home = el => {
         h('div', { class: 'col' }, h('div', { class: 'hint' }, '输出文件'), h('div', { class: 'kbd', style: { wordBreak: 'break-all' } }, rs.output)),
         S.last && S.last.time ? h('div', { class: 'col' }, h('div', { class: 'hint' }, '生成时间'), h('div', {}, S.last.time)) : null),
       (rs.warnings || []).map(w => banner('warn', w))) : null));
-  if (run.running || run.log.length) setTimeout(() => { const lg = $('#runlog'); if (lg) { lg.innerHTML = ''; run.log.forEach(l => lg.append(h('div', { class: /✘|失败/.test(l) ? 'e' : /警告/.test(l) ? 'w' : /完成/.test(l) ? 'k' : '' }, l))); lg.scrollTop = lg.scrollHeight; } }, 0);
+  if (run.running || run.log.length) setTimeout(() => drawRunLog($('#runlog')), 0);
 
   // ② 配置检查
-  el.append(card('配置检查', '生成前自动检查，红色项必须处理', null, ...ck.map(c => h('div', { class: 'check' },
+  el.append(card('配置检查', '生成前自动检查，红色项必须处理，点右侧链接直接跳到对应页面', null, ...ck.map(c => h('div', { class: 'check' },
     h('span', { class: 'ic ' + (c.level === 'bad' ? 'bad' : c.level === 'warn' ? 'warn' : 'ok'), style: c.level === 'info' ? { background: '#2e75b6' } : null }, c.level === 'ok' ? '✓' : c.level === 'bad' ? '✕' : c.level === 'warn' ? '!' : 'i'),
-    h('span', {}, c.text), c.page ? h('a', { onclick: () => go(c.page) }, '去处理 ›') : null))));
+    h('span', {}, c.text), c.page ? h('a', { onclick: () => go(c.page) }, `去【${pageLabel(c.page)}】›`) : null))));
 
   // ③ 放入原表
   const files = (sc && sc.files) || [];
-  el.append(card('放入原表', '把每天从 Power BI / DSP 导出的 xlsx 放进文件夹（可一次放多个）',
+  el.append(card(S.linkedSource ? '原表来源（已联动）' : '放入原表',
+    S.linkedSource ? '已跟随主程序「BI数据与导入」的下载文件夹；下载的文件直接放那儿即可，不用再复制到“每日原表”'
+      : '把每天从 Power BI / DSP 导出的 xlsx 放进文件夹（可一次放多个）',
     h('div', { class: 'gap' }, h('button', { class: 'btn', onclick: () => api('/api/open', { what: 'input', config: S.cfg }) }, '打开原表文件夹'), h('button', { class: 'btn pri', onclick: () => scan(true) }, '⟳ 扫描数据')),
-    h('div', { class: 'hint', style: { marginBottom: '8px' } }, '原表文件夹：', h('span', { class: 'kbd' }, S.cfg.paths.input), '　文件名规则：', h('span', { class: 'kbd' }, S.cfg.paths.pattern), '　（可在【数据与字段】修改）'),
+    h('div', { class: 'hint', style: { marginBottom: '8px' } }, '原表文件夹：', h('span', { class: 'kbd' }, S.cfg.paths.input), '　文件名规则：', h('span', { class: 'kbd' }, S.cfg.paths.pattern), S.linkedSource ? '　（跟随主程序导入文件夹）' : '　（可在【数据与字段】修改）'),
     files.length ? h('div', { class: 'scroll', style: { maxHeight: '190px' } }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['文件', '大小', '修改时间', '状态'].map(x => h('th', {}, x)))),
       h('tbody', {}, files.map(f => h('tr', {}, h('td', {}, f.name), h('td', { class: 'num' }, (f.size / 1024).toFixed(0) + ' KB'), h('td', {}, f.mtime),
         h('td', {}, h('span', { class: 'pill ' + (f.imported ? 'ok' : 'blue') }, f.imported ? '已导入历史库' : '待导入（生成时导入）'))))))) :
-      (sc && sc.rows ? h('div', { class: 'hint' }, `原表文件夹里没有新文件；当前使用历史数据库（${fmt(sc.rows)} 行）。`) : empty('文件夹里还没有原表文件。把 data*.xlsx 放进去，再点【扫描数据】。'))));
+      (sc && sc.rows ? h('div', { class: 'hint' }, `原表文件夹里没有新文件；当前使用历史数据库（${fmt(sc.rows)} 行）。`)
+        : empty(S.linkedSource ? '下载文件夹里还没有原表(xlsx)。请确认主程序「BI数据与导入」的文件夹和文件，再点【扫描数据】。'
+          : '文件夹里还没有原表文件。把 data*.xlsx 放进去，再点【扫描数据】。'))));
 
   // ④ 数据概览
   if (sc && sc.rows) {
@@ -56,6 +68,12 @@ PAGES.home = el => {
 
 /* ============ 数据与字段 ============ */
 function pathRow(label, key) {
+  if (key === 'input' && S.linkedSource) {
+    // Source folder is owned by the main window's "BI数据与导入" setting.
+    return field(label, h('div', { class: 'gap', style: { flexWrap: 'nowrap' } },
+      inp(S.cfg.paths[key], () => {}, { readonly: true, title: '由主程序「BI数据与导入」的下载文件夹自动指定' })),
+      '已跟随主程序导入文件夹，无需在这里再指定，也不用把文件复制到“每日原表”。');
+  }
   const i = inp(S.cfg.paths[key], v => { S.cfg.paths[key] = v; touch(); });
   return field(label, h('div', { class: 'gap', style: { flexWrap: 'nowrap' } }, i, h('button', { class: 'btn sm', onclick: async () => { const j = await api('/api/pick', { kind: 'folder', initial: S.cfg.paths[key] }); if (j.path) { S.cfg.paths[key] = j.path; i.value = j.path; touch(); scan(true); } else toast('未选择（或当前系统不支持文件夹选择，请直接输入路径）'); } }, '浏览…')));
 }
@@ -76,8 +94,12 @@ PAGES.data = el => {
   // 字段映射
   const r = roleCols();
   const missing = ['责任员工', '责任工序', '不良代码'].filter(k => !r[k]).concat((r['业务日期'] || r['记录时间']) ? [] : ['业务日期/记录时间']);
-  el.append(card('字段映射', '程序自动识别表头；你只需告诉它每一列的用途', h('button', { class: 'btn sm', onclick: () => scan(true) }, '重新扫描表头'),
-    missing.length ? banner('bad', '还缺少必要用途：' + missing.join('、') + '。请在下表“用途”列选择。') : banner('ok', '必要字段已映射：责任员工、责任工序、不良代码、业务日期'),
+  const inheritedCount = S.inheritedFieldmap ? Object.keys(S.inheritedFieldmap).length : 0;
+  el.append(card('字段映射', S.linkedSource
+    ? '表头已在「BI数据与导入」里配置过一次，这里自动沿用，不用再逐列选用途'
+    : '程序自动识别表头；你只需告诉它每一列的用途', h('button', { class: 'btn sm', onclick: () => scan(true) }, '重新扫描表头'),
+    inheritedCount ? banner('ok', `已沿用导入时的表头配置（${inheritedCount} 列）；如需改某一列，直接在下面“用途”里选即可，这里改的只在本日报面板生效。`) : null,
+    missing.length ? banner('bad', '还缺少必要用途：' + missing.join('、') + '。请在下表“用途”列选择，或回「BI数据与导入」把对应列的用途设好。') : banner('ok', '必要字段已映射：责任员工、责任工序、不良代码、业务日期'),
     cols.length ? h('div', { class: 'scroll', style: { maxHeight: '460px' } }, h('table', { class: 't' },
       h('thead', {}, h('tr', {}, ['原表字段', '样例值', '唯一值', '空值率', '用途', '明细显示'].map(x => h('th', {}, x)))),
       h('tbody', {}, cols.map(c => {

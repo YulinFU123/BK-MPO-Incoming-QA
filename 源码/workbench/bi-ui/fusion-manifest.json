@@ -1,0 +1,55 @@
+{
+  "source": "protected BI V10.2",
+  "files": [
+    {
+      "name": "app.css",
+      "originalSHA256": "3625c46b88502ecfdd9a2fc6d636c9936031c0a6d868f918f592a216e68009be",
+      "packagedSHA256": "3625c46b88502ecfdd9a2fc6d636c9936031c0a6d868f918f592a216e68009be"
+    },
+    {
+      "name": "bi_bridge.js",
+      "originalSHA256": "6c82d57fef7c5451eea97b0b4c7d87f805069fd3b61c212b128b20d865edb908",
+      "packagedSHA256": "6c82d57fef7c5451eea97b0b4c7d87f805069fd3b61c212b128b20d865edb908"
+    },
+    {
+      "name": "core.js",
+      "originalSHA256": "4385b090143c73b348d0acad188a006b6ffacd8a5b16df3284493e632ea4063b",
+      "packagedSHA256": "bed8af608c26813ca877922c0190599d2b47a61bac5124d6945fa33c4262ec3a"
+    },
+    {
+      "name": "daily.js",
+      "originalSHA256": "acc633f1a2a9b1f1c14768ef9a685d1338273d88049894ff125e3e12f55f4c54",
+      "packagedSHA256": "acc633f1a2a9b1f1c14768ef9a685d1338273d88049894ff125e3e12f55f4c54"
+    },
+    {
+      "name": "daily_charts.js",
+      "originalSHA256": "76edd715ada1a72c2e3f3f875c935b4b50c533057fa593fd3eaa3010a73309cb",
+      "packagedSHA256": "76edd715ada1a72c2e3f3f875c935b4b50c533057fa593fd3eaa3010a73309cb"
+    },
+    {
+      "name": "index.html",
+      "originalSHA256": "bbf0c3a2c5603e17bee2b4ea46d420e14f89d6df6899fdee6bc79897d14876ac",
+      "packagedSHA256": "f2d88610d66ac49f346a717a12bea42b2f369adefa5b3bdf2fbceed3296e4a49"
+    },
+    {
+      "name": "pages1.js",
+      "originalSHA256": "4d7e0eb2d3bb9506b82d81f1f76501ba80d2545595ef0ad67daa15ec6e5051c4",
+      "packagedSHA256": "9b6e7810ed345844c462f92e2ddfb822b5bc357787d2bc178b6451953e0ca384"
+    },
+    {
+      "name": "pages2.js",
+      "originalSHA256": "6d74c51ee94b931fad81e4c58af025f2e94657d547fec614ace062b4f2383e06",
+      "packagedSHA256": "6d74c51ee94b931fad81e4c58af025f2e94657d547fec614ace062b4f2383e06"
+    },
+    {
+      "name": "pages3.js",
+      "originalSHA256": "e23051e2aaa9d9fc25b73db4bc005d5291ef5c7d1cfd9b0bd0c5b11eb31b633e",
+      "packagedSHA256": "b010a597dc338d477a36ecdcf535cf69de9170cb264e21d0b93c358468b5488b"
+    },
+    {
+      "name": "trends.js",
+      "originalSHA256": "334a406c6adf77d33b06d66f02984affa5fae2019d845eb9b64ad8c09b9df1c7",
+      "packagedSHA256": "334a406c6adf77d33b06d66f02984affa5fae2019d845eb9b64ad8c09b9df1c7"
+    }
+  ]
+}
